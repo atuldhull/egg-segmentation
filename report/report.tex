@@ -1,0 +1,167 @@
+\documentclass[10pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern,microtype,graphicx,booktabs,caption,array,xcolor,float}
+\usepackage[margin=2.1cm]{geometry}
+\usepackage[colorlinks=true,linkcolor=black,urlcolor=blue!60!black]{hyperref}
+\graphicspath{{../results/figures/}}
+\captionsetup{font=small,labelfont=bf}
+\setlength{\parskip}{4pt}\setlength{\parindent}{0pt}
+\newcommand{\drivelink}{\textcolor{red}{[Google Drive link to be added]}}
+\newcommand{\repolink}{\url{https://github.com/atuldhull/egg-segmentation}}
+\input{tracking_numbers}
+\title{\vspace{-1.2cm}Egg Segmentation and Tracking\\[2pt]\large CV Intern Task, NOSH}
+\author{Atul Dhull}
+\date{}
+\begin{document}
+\maketitle
+\vspace{-0.9cm}
+
+\textbf{Code:} \repolink \hfill \textbf{Tracking video:} \drivelink
+
+\section*{Summary}
+\begin{itemize}\setlength{\itemsep}{1pt}
+\item \textbf{Task 1.} Grounding DINO and SAM 2.1 segment the eggs in all 110 photos. The boxes of 11 photos were wrong and were corrected.
+\item \textbf{Task 2.} A classical method searches for closed outlines, fits ellipses, chooses the eggs with simple measurements, corrects eggs cut short by a shadow and cleans the edges with GrabCut. Mean IoU on the development photos rose from 0.41 (first trial) to 0.90.
+\item \textbf{Task 3.} On 22 photos from scenes never used in development, the mean IoU is \textbf{0.855} and the median is 0.932. The main weakness is a sharp shadow across the egg, whose line is taken for the egg's edge. A step against this was added after a first evaluation (0.851); it helps on development photos but hardly on these 22.
+\item \textbf{Task 4.} Both eggs keep their own number through the whole video, including while a hand carries one past the other.
+\end{itemize}
+
+\section{Task 1: masks from a pretrained model}
+SAM segments whatever it is pointed at but does not know what an egg is, and the dataset has no boxes or masks. So Grounding DINO (tiny) first turns the text ``an egg.'' into boxes, and SAM 2.1 (hiera-small) turns each box into a mask.
+
+\begin{figure}[H]\centering\includegraphics[width=\linewidth]{task1}
+\caption{Examples of the final masks. SAM leaves out leaves (12) and the rod in front of the egg (117).}\end{figure}
+
+Every mask was then checked visually. In 11 of 110 photos the detector was wrong, and its boxes were replaced by hand (\texttt{data/box\_fixes.json}):
+missed egg (105, 134); other object marked as an egg (31 stool, 39 printed apple, 40 paper, 116 and 117 fridge tray); one extra box around three eggs (144); boiling water marked as egg (124, 135, 145). In the last three the egg's edge is blurred by the water, so their masks are uncertain.
+
+\textbf{Do the masks depend on the model?} The largest SAM 2.1 (hiera-large) was given the same boxes. Its masks agree with the ones used here at a mean IoU of 0.992, and in no photo below 0.95 (\texttt{results/sam\_check.csv}). So the reference does not hinge on the size of the model. This does not test the boxes, or errors both models share.
+
+\section{Task 2: classical method}
+\subsection{Split without leakage}
+The photos have no augmented copies, but they show only 23 settings, and photos of one setting are near-copies of each other. In the split that comes with the dataset, photo 27 (train) and photo 78 (test) are almost identical. Here every photo was assigned to a scene, and a whole scene goes to one side only: \textbf{88 development and 22 evaluation photos (4:1)}. Scenes used for early exploration were fixed to the development side, and the evaluation scenes were drawn at random from the rest.
+
+Two limits: all photos had been seen as thumbnails before the split, and every evaluation photo happens to contain a single egg, so counting several eggs is tested only on development photos.
+
+\subsection{Final algorithm}
+\begin{figure}[H]\centering\includegraphics[width=\linewidth]{steps}
+\caption{The main steps on a white egg on a white bag (photo 112). The shadow step changes nothing here.}\end{figure}
+The photo is shrunk to 256 px and converted to Lab colour, where distances are close to how different two colours look. An edge of colour difference $d$ gets strength $d/(d+6)$, so weak white-on-white edges still count.
+\begin{enumerate}\setlength{\itemsep}{1pt}
+\item \textbf{Search outlines.} From a grid of centres (every 12 px), look outward in 64 directions. A closed outline is then a path of radius over angle, and dynamic programming finds the path with the most edge under it.
+\item \textbf{Fit ellipses.} Fit an ellipse to each outline and improve the best 60 by hill climbing: 14 rounds of 14 small random changes, keeping improvements. The ellipse bridges parts where the edge fades.
+\item \textbf{Choose the eggs.} Six measurements per ellipse: edge on the weak side, edge on the weakest part, texture inside, shading error, size, and how much of the inside is brighter than the outside. \emph{Shading error} uses the fact that an egg is a smooth curved surface, so a quadratic function should explain its brightness. A logistic regression combines the six. The best ellipse is kept, and others only if their probability is at least 0.6 and they match it in size and colour.
+\item \textbf{Correct for shadows.} If a larger candidate contains the chosen ellipse, a second logistic regression decides whether it is the whole egg. Nine measurements: the larger ellipse's edge on the weak side and weakest part, its texture, its shading error when one step in brightness is allowed, how much of its rim still looks like egg on the outside, the size ratio, the brightness and colour of the added part, and how likely the first model finds it. The swap is made if the probability is above 0.7. This step was trained on development photos plus copies with a made-up shadow line (Section 3.3).
+\item \textbf{Clean the edge.} GrabCut, limited to a thin band around each ellipse, moves the outline to the true edge and removes leaves in front.
+\end{enumerate}
+The two logistic regressions have 7 and 10 learned weights, plus the mean and spread used to scale each measurement. No neural network is used.
+
+\subsection{Experiment log}
+All results are on the 88 development photos. Trials with learned weights (T6 onwards) are scored leave-one-scene-out: a scene is never scored with weights fitted on it. ``Count'' is the number of photos with the right number of eggs, and BF1 is the boundary F1 score within 5 px.
+
+\begin{figure}[H]\centering\includegraphics[width=0.7\linewidth]{trials}
+\caption{Mean IoU of each trial.}\end{figure}
+
+{\small\renewcommand{\arraystretch}{1.18}
+\begin{tabular}{@{}l>{\raggedright\arraybackslash}p{4.5cm}cccc>{\raggedright\arraybackslash}p{5.6cm}@{}}
+\toprule
+& What changed (parameters) & Mean & Median & BF1 & Count & Why tried, what happened, decision\\\midrule
+T1 & Whiteness $L-1.5\,$chroma, Otsu, open and close 7 px & 0.410 & 0.295 & 0.330 & 67 & Eggs are white. Fails on white paper, bag, ash and steel. \textbf{Discard}\\
+T2 & T1 + watershed (seeds above 65\% of the distance peak) & 0.381 & 0.315 & 0.297 & 50 & To split touching eggs. It also cut single eggs apart. \textbf{Discard}\\
+T3 & T2 + GrabCut (3 iterations) & 0.405 & 0.324 & 0.388 & 50 & To repair edges. It cannot recover an egg that was never found. \textbf{Discard}\\
+T4 & Outline search (grid 12 px, 64 angles) & 0.589 & 0.672 & 0.580 & 40 & Stop relying on colour. Finds white on white, but likes round texture. \textbf{Keep the search}\\
+T5 & Ellipses, 14 $\times$ 14 random changes, hand-made score & 0.785 & 0.937 & 0.724 & 65 & Eggs are near-ellipses. Good outlines, often the wrong one chosen. \textbf{Keep the ellipses}\\
+T6 & Logistic regression, 12 cues & 0.863 & 0.945 & 0.765 & 87 & Learn the choice instead of guessing weights. \textbf{Replaced by T7}\\
+T7 & Only 6 cues & 0.864 & 0.945 & 0.763 & 87 & Same result, simpler. \textbf{Keep}\\
+T8 & T7 without shading error & 0.828 & 0.947 & 0.752 & 85 & Is the smooth-surface idea useful? Yes. \textbf{Discard}\\
+T9 & Ridge regression predicting IoU & 0.780 & 0.944 & 0.724 & 76 & Good and nearly good shapes score too alike. \textbf{Discard}\\
+T10 & T7 + snap to the best path within 14\% & 0.869 & 0.951 & 0.788 & 87 & Real eggs are not perfect ellipses. Small gain. \textbf{Discard}\\
+T11 & T7 + GrabCut in a thin band & 0.891 & 0.971 & 0.838 & 87 & Works now that it starts from a good shape. \textbf{Keep}\\
+T12 & T11 + opening to remove spikes & 0.891 & 0.971 & 0.844 & 87 & IoU unchanged, one more step. \textbf{Discard}\\
+T13 & T11 + grow over shadows, fixed rules & 0.876 & 0.966 & 0.823 & 87 & See Section 3.3. Swallows background. \textbf{Discard}\\
+T14 & T11 + grow, learned rule (limit 0.8) & 0.896 & 0.975 & 0.847 & 87 & Repairs 4 photos, breaks 1. Gain too small to trust. \textbf{Discard}\\
+T15 & T11, chooser also trained on added shadows & 0.871 & 0.975 & 0.831 & 86 & Better on shadows, worse on real photos. \textbf{Discard}\\
+T16 & T11 + new grow step, real photos only & 0.894 & 0.971 & 0.845 & 87 & Too few shadow examples to learn from. \textbf{Discard}\\
+T17 & T16 + training on added shadows (limit 0.7) & \textbf{0.901} & \textbf{0.975} & 0.854 & 87 & Better than T11 at every limit from 0.5 to 0.9. \textbf{Final}\\
+\bottomrule
+\end{tabular}}
+
+\smallskip
+\textbf{How the trials led to the method.} T1 to T3 showed that finding the egg is the problem, not cleaning its edge. T4 and T5 solved finding. After T5 a good ellipse was usually among the candidates but not chosen, so T6 to T9 worked only on the choice. T10 to T12 improved the edge, and T13 to T17 dealt with shadows. The log in the repository also lists the options explored on the way to T17.
+
+\section{Task 3: evaluation}
+\subsection{Results}
+The evaluation photos were scored twice. The method was first frozen at T11. That run showed the shadow problem, so the shadow step was designed and chosen on development photos only, frozen as T17, and scored once more. Nothing was changed after the second run. Because the first run told us what to work on, the second is not fully blind.
+
+\begin{center}\small
+\begin{tabular}{@{}lccccccc@{}}\toprule
+& Photos & Mean IoU & Median IoU & Dice & Precision & Recall & BF1\\\midrule
+Development, T11 (leave-one-scene-out) & 88 & 0.891 & 0.971 & 0.924 & -- & -- & 0.840\\
+Development, T17 (leave-one-scene-out) & 88 & 0.901 & 0.975 & 0.930 & -- & -- & 0.854\\
+Evaluation, first run (T11) & 22 & 0.851 & 0.951 & 0.898 & 0.982 & 0.868 & 0.768\\
+\textbf{Evaluation, final (T17)} & 22 & \textbf{0.855} & 0.932 & 0.905 & 0.967 & 0.887 & 0.751\\\bottomrule
+\end{tabular}\end{center}
+With the final method, 16 of 22 evaluation photos reach an IoU of 0.8 (17 in the first run), the egg count is right in all 22, and 21 of 22 eggs are matched at IoU 0.5 (20 in the first run). With only 22 photos the mean is uncertain: resampling them gives a 95\% range of 0.76 to 0.93. So the two runs cannot be told apart, and the case for the shadow step rests on the development photos.
+
+\begin{figure}[H]\centering\includegraphics[width=0.66\linewidth]{by_scene}
+\caption{IoU per photo, grouped by scene. Development photos are shown with the final weights, which were fitted on them, so those dots are slightly optimistic. Rice is the hardest evaluation scene.}\end{figure}
+
+\subsection{What went wrong on the evaluation photos}
+\begin{figure}[H]\centering\includegraphics[width=0.86\linewidth]{failures_eval}
+\caption{The five weakest evaluation photos (final method). Top: SAM in green, prediction in red. Bottom: missed egg in blue, extra area in orange.}\end{figure}
+Four of the five fail the same way. A sharp shadow falls across the egg, the method takes the shadow line for the edge, and keeps only the bright part. Photo 52 is a new mistake made by the shadow step: it accepted a larger ellipse that includes the earphone cable (IoU 0.92 before, 0.75 now). The same happened on 16 (0.97 to 0.82). In return, 126 rose from 0.38 to 0.77.
+
+\begin{figure}[H]\centering\includegraphics[width=0.74\linewidth]{errors}
+\caption{Left: most errors come from low recall. Right: distance below the line is lost in the choosing step.}\end{figure}
+The right plot separates two causes. For 107 and 149 a good ellipse (IoU above 0.9) was available but not chosen. For 3 and 122 no good ellipse was found at all.
+
+\textbf{Why it happens.} Step 2 rewards a strong edge all the way round. The shadow line is often stronger than the true edge between a shaded white egg and a white background. The shading measurement does not help either, because the bright part alone is also a smooth surface.
+
+\subsection{Working on the shadow problem}
+\begin{figure}[H]\centering\includegraphics[width=0.95\linewidth]{shadow_step}
+\caption{Chosen ellipse before (orange) and after (blue) the shadow step. The first three are real development photos. The last two have an added shadow; the step repairs 33 but not 109.}\end{figure}
+If the chosen shape lies inside a larger candidate, the larger one may be the whole egg. Fixed rules for this swallowed background (T13), and a learned rule gained too little to trust (T14), because few development eggs have a sharp shadow. So each development photo got three copies with a made-up shadow line across an egg. The SAM mask stays valid, since the egg does not move.
+
+Training the chooser itself on these copies made real photos worse (T15). Training only the extra step on them worked (T17): mean IoU rose from 0.891 to 0.901 on real development photos and from 0.712 to 0.753 on the shadowed copies. Seven real photos improved (153, 28, 142, 18, 103, 121, 133) and one became slightly worse (132). The gain on real photos is small, and the measurements and limit were chosen on the same photos, so part of it may be luck. Shadows remain the main weakness.
+
+\textbf{Further attempts, not adopted.} Four ideas were then tried on development photos only: training the step on made-up cables and scraps touching the egg, a second search on shadow-free versions of the photo, a measurement for half-hidden eggs (an egg is nearly symmetric about its centre, so a visible edge point vouches for the hidden one opposite), and tighter GrabCut settings. None improved real photos by more than 0.001, and most made them worse. The second search did find better shapes (best available IoU 0.921 to 0.933), but the extra candidates led to more wrong choices. In 8 of 88 development photos a poor ellipse is chosen although a better one was found, so the choice is now the limit. The numbers are in the experiment log.
+
+\subsection{Other failures}
+\begin{figure}[H]\centering\includegraphics[width=0.86\linewidth]{failures_dev}
+\caption{Development failures: folded bag (125, 123), shadow plus rod (117), ash (41), leaves (12).}\end{figure}
+
+\textbf{Possible improvements.}
+\begin{itemize}\setlength{\itemsep}{1pt}
+\item Label more photos with shadows and clutter, so that the choosing step can use more measurements without overfitting. The second search would then be worth trying again.
+\item For eggs behind leaves, score an ellipse only on its visible part.
+\item Collect photos of several eggs in new scenes, since the evaluation set has none.
+\end{itemize}
+
+\section{Task 4: video tracking}
+\textbf{Output video:} \drivelink
+
+The eggs appear from 9 to 42 s in one shot with a fixed camera. The difficulty is the hand: it lifts one egg, carries it past the other and covers it on the way.
+
+\textbf{Method.} The photo method runs on every frame without the shadow step, as the light in the video is even. Only eggs with probability of at least 0.9 are accepted. Then:
+\begin{enumerate}\setlength{\itemsep}{1pt}
+\item Eggs visible in the last frame are matched to the nearest detections (Hungarian method, at most 0.6 egg lengths).
+\item Remaining detections are matched to lost eggs. The allowed distance grows with the time lost.
+\item An egg without a detection is followed by its visible pieces: pixels of its own colour, near its last place, next to skin, and different from the empty scene.
+\item A detection that nobody claims for 5 frames becomes a new egg.
+\end{enumerate}
+The first version already kept the numbers right but often lost the egg inside the hand. Step 3 was improved in four rounds (see \texttt{report/experiment\_log.md}), which cut the frames marked ``hidden'' to 34 for the left egg and 24 for the right egg, including 12 frames of fade-out each.
+
+\begin{figure}[H]\centering\includegraphics[width=0.9\linewidth]{tracking}
+\caption{Egg 1 (raw) is carried past egg 2, spun and brought back. Then egg 2 (boiled) is moved. Both keep their number.}\end{figure}
+
+\textbf{Check against SAM 2.1.} SAM's video mode was given one box per egg on the first frame and followed them on its own, on every sixth frame. \trackresult
+
+\textbf{Limits.} The two eggs look the same, so their identity rests on position alone. If both were hidden together and swapped, the tracker could not know. How they spin could tell them apart, since a boiled egg spins longer than a raw one, but this is not used. The colour, skin and distance settings were tuned on this one video.
+
+\section{Use of AI tools}
+Claude Code (Anthropic) was used throughout: for researching approaches, writing and debugging most of the code, running the trials, inspecting masks and failures, and drafting this report. Grounding DINO and SAM 2.1 were used for the reference masks, as Task 1 asks. Public solutions to the same task on GitHub were read to compare results. No code was taken from them, but checking the masks with a second SAM model is an idea seen there (PranavDabke, nithin799).
+
+\section{Running the code}
+\texttt{pip install -r requirements.txt}, then the scripts in \texttt{src/} in the order given in the README. The photos (CC BY 4.0, Roboflow ``egg'' v1) and the masks are in the repository.
+\end{document}

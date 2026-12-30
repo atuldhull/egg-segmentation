@@ -1,0 +1,28 @@
+{
+  "why": {
+    "031": "red stool was marked as an egg",
+    "039": "printed apple was marked as an egg",
+    "040": "paper sheet was marked as an egg",
+    "105": "left egg was missed",
+    "116": "whole fridge tray was marked as an egg",
+    "117": "empty tray cup was marked as an egg",
+    "124": "boiling water was marked as the egg; true edge is blurred",
+    "134": "left egg was missed",
+    "135": "boiling water was marked as the egg; true edge is blurred",
+    "144": "one extra box around all three eggs",
+    "145": "boiling water and pot were marked as eggs; true edge is blurred"
+  },
+  "boxes": {
+    "031": [[146, 266, 527, 478]],
+    "039": [[374, 168, 537, 332]],
+    "040": [[115, 324, 388, 490]],
+    "105": [[318, 128, 480, 285], [413, 277, 597, 420], [27, 372, 247, 497]],
+    "116": [[400, 316, 552, 490]],
+    "117": [[249, 110, 522, 284]],
+    "124": [[318, 228, 482, 360]],
+    "134": [[351, 89, 527, 259], [430, 264, 607, 402], [0, 344, 297, 505]],
+    "135": [[325, 250, 485, 380]],
+    "144": [[31, 110, 351, 397], [338, 93, 633, 316], [143, 0, 403, 179]],
+    "145": [[280, 288, 428, 400]]
+  }
+}

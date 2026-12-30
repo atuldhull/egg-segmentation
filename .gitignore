@@ -1,0 +1,7 @@
+__pycache__/
+*.mp4
+results/cache/
+*.aux
+*.log
+*.out
+data/video/

@@ -14,7 +14,7 @@ The evaluation photos were scored three times as the method grew: 0.851, 0.855 a
 
 ![Photo, recovered shape and light, and a drawn 3D egg put back in its place](results/figures/solid.png)
 
-In the video, both eggs keep their number from start to end, including while a hand carries one past the other.
+In the [tracking video](https://drive.google.com/file/d/1nPdcrzjWS5-PUI9e_IsSu3EXSI_cSLU-/view?usp=sharing), both eggs keep their number from start to end, including while a hand carries one past the other.
 
 The report is [report/report.pdf](report/report.pdf) and the full list of trials is in [report/experiment_log.md](report/experiment_log.md).
 

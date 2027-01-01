@@ -2,9 +2,11 @@
 
 1. search_outlines   from a grid of centres, find the best closed outline around each centre
 2. fit_ellipses      turn outlines into ellipses and nudge each one onto the strongest edges
-3. cues + choose     describe every ellipse with simple measurements and keep the real eggs
+3. describe + choose describe every ellipse with simple measurements and keep the real eggs; three of them
+                     come from placing a 3D egg there and solving for the light
 4. grow              if the chosen ellipse is only the lit part of a shaded egg, take the larger one
 5. grabcut           clean each egg's edge with a colour model (also cuts away leaves in front)
+6. is_egg            for photos that may not contain an egg: how sure is it that each result really is one?
 
 Everything runs on the photo shrunk to 256 px (long side) in Lab colour, where the distance
 between two colours is close to how different they look.
@@ -24,6 +26,8 @@ PHI = np.arange(N_EDGE) * 2 * np.pi / N_EDGE
 SOFT = 6.0        # colour jump that counts as "half" an edge; makes weak white-on-white edges count
 WEIGHTS = Path(__file__).resolve().parents[1] / "data/choose_weights.json"
 GROW_WEIGHTS = WEIGHTS.with_name("grow_weights.json")
+CHECK_WEIGHTS = WEIGHTS.with_name("check_weights.json")
+IS_EGG = 0.3      # below this, the result is not called an egg
 
 
 def to_lab(bgr):
@@ -207,12 +211,56 @@ def cues(lab, ell):
                      (edge_along(lab, ell)[..., 0] > 0).mean(1)], 1)
 
 
+LIGHT_CUES = ["light_error", "rim_vs_middle", "one_sided_light"]
+_i = np.arange(90)
+_z, _a = 1 - (_i + 0.5) / 90 * 1.15, 2 * np.pi * _i / ((1 + 5 ** 0.5) / 2)
+LIGHTS = np.stack([np.sqrt(1 - _z ** 2) * np.cos(_a), np.sqrt(1 - _z ** 2) * np.sin(_a), _z], 1)  # 90 directions, spread evenly
+
+
+def light_cues(lab, e):
+    """Place a 3D egg on the ellipse and ask: which light would explain its brightness, and how well?
+
+    A real egg is explained well right up to its rim. A shape cut off at a shadow line is not: its
+    surface does not turn away from the camera where the shape says it should.
+    """
+    yy, xx = np.nonzero(ellipse_mask(np.r_[e[:2], e[2:4] * 0.93, e[4]], lab.shape))
+    if len(xx) < 30:
+        return [0.0, 0.0, 0.0]
+    if len(xx) > 1500:
+        some = np.linspace(0, len(xx) - 1, 1500).astype(int)
+        yy, xx = yy[some], xx[some]
+    c, s, x, y = np.cos(e[4]), np.sin(e[4]), xx - e[0], yy - e[1]
+    u, v = (x * c + y * s) / e[2], (-x * s + y * c) / e[3]
+    n = np.stack([u / e[2], v / e[3], np.sqrt(np.clip(1 - u * u - v * v, 0, 1)) / min(e[2:4])], 1)  # direction the surface faces
+    n /= np.linalg.norm(n, axis=1)[:, None]
+    bright = ((lab[yy, xx, 0] + 16) / 116) ** 3
+    bright = bright / np.median(bright)
+    # one light: bright = ambient + direct * max(0, n . light), solved for 90 directions at once
+    lit = np.clip(n @ LIGHTS.T, 0, None)
+    dl, db = lit - lit.mean(0), bright - bright.mean()
+    direct = np.clip((dl * db[:, None]).sum(0) / ((dl ** 2).sum(0) + 1e-6), 0, None)
+    ambient = bright.mean() - direct * lit.mean(0)
+    error = np.sqrt(((bright[:, None] - ambient - direct * lit) ** 2).mean(0)) + np.clip(-ambient, 0, None)
+    best = error.argmin()
+    # any soft light (second-order spherical harmonics): is the rim explained as well as the middle?
+    soft = np.stack([np.ones(len(n)), *n.T, n[:, 0] * n[:, 1], n[:, 0] * n[:, 2], n[:, 1] * n[:, 2], n[:, 0] ** 2 - n[:, 1] ** 2, n[:, 2] ** 2], 1)
+    miss = np.abs(bright - soft @ np.linalg.lstsq(soft, bright, rcond=None)[0])
+    rim = u * u + v * v > 0.72
+    return [np.log(error[best] + 0.01), np.log((miss[rim].mean() + 0.01) / (miss[~rim].mean() + 0.01)),
+            direct[best] / (direct[best] + max(ambient[best], 0) + 0.05)]
+
+
+def describe(lab, ell):
+    """CUES and LIGHT_CUES, one row per ellipse."""
+    return np.hstack([cues(lab, ell), [light_cues(lab, e) for e in ell]])
+
+
 def egg_probability(rows, w):
     z = (rows - np.array(w["mean"])) / np.array(w["std"])
     return 1 / (1 + np.exp(-(z @ np.array(w["coef"]) + w["bias"])))
 
 
-def choose(lab, ell, prob, min_prob=0.6):
+def choose(lab, ell, prob, min_prob=0.6, size_range=0.45, light_range=40, colour_range=15):
     """Best ellipse, plus others that also look like eggs and match the best one in size and colour."""
     picked = []
     for k in np.argsort(-prob):
@@ -222,7 +270,8 @@ def choose(lab, ell, prob, min_prob=0.6):
         colour, size = np.median(lab[m], 0), np.sqrt(ell[k, 2] * ell[k, 3])
         if picked:
             _, _, colour0, size0 = picked[0]
-            if not 0.55 < size / size0 < 1.8 or abs(colour[0] - colour0[0]) > 25 or np.hypot(*(colour - colour0)[1:]) > 9:
+            if (not size_range < size / size0 < 1 / size_range or abs(colour[0] - colour0[0]) > light_range
+                    or np.hypot(*(colour - colour0)[1:]) > colour_range):
                 continue
             if any((m & o).sum() > 0.25 * min(m.sum(), o.sum()) for _, o, _, _ in picked):
                 continue
@@ -259,8 +308,10 @@ def goes_on_outside(lab, ell):
     return ((np.hypot(d[..., 1], d[..., 2]) < 4) & (texture < 1.2) & (d[..., 0] < 2)).mean(1)
 
 
-def grow_options(lab, ell, rows, prob, picked):
-    """Every larger ellipse j that contains a picked ellipse k, as (k, j, GROW_CUES)."""
+def grow_options(lab, ell, rows, prob, picked, light=True):
+    """Every larger ellipse j that contains a picked ellipse k, as (k, j, GROW_CUES).
+
+    With `light`, the light cues of j and their change from k to j are added (rows from describe)."""
     masks = [ellipse_mask(e, lab.shape) for e in ell]
     goes_on, logit = goes_on_outside(lab, ell), np.log(np.clip(prob, 1e-3, 1 - 1e-3) / (1 - np.clip(prob, 1e-3, 1 - 1e-3)))
     options = []
@@ -273,13 +324,14 @@ def grow_options(lab, ell, rows, prob, picked):
                 continue  # would swallow another egg
             d = np.median(lab[big & ~masks[k]], 0) - np.median(lab[masks[k]], 0)
             options.append((k, j, [*rows[j, :3], two_level_shading(lab, ell[j]), goes_on[j], np.log(ratio),
-                                   d[0] / 20, np.hypot(d[1], d[2]) / 10, logit[j] - logit[k]]))
+                                   d[0] / 20, np.hypot(d[1], d[2]) / 10, logit[j] - logit[k],
+                                   *((*rows[j, 6:9], *(rows[j, 6:9] - rows[k, 6:9])) if light else ())]))
     return options
 
 
 def grow(options, picked, w, limit=0.7):
     """Swap a picked ellipse for its best larger one when the model is at least `limit` sure."""
-    p = egg_probability(np.array([x for _, _, x in options]).reshape(-1, len(GROW_CUES)), w)
+    p = egg_probability(np.array([x for _, _, x in options]).reshape(-1, len(w["mean"])), w)
     best = {k: max([(v, j) for v, (a, j, _) in zip(p, options) if a == k and v > limit], default=(0, k))[1] for k in picked}
     return [best[k] for k in picked]
 
@@ -302,6 +354,48 @@ def grabcut(small, m, others=()):
     return new if (new & m).sum() > 0.75 * (new | m).sum() else m
 
 
+# ---------------------------------------------------------------- 6. is it an egg at all?
+CHECK_CUES = CUES + LIGHT_CUES + ["first_probability", "roundness", "solidity", "width_over_length", "brightness", "colourfulness",
+                                  "red_green", "yellow_blue", "pure_white", "pure_black", "fine_texture", "colour_spread", "edge_unevenness"]
+
+
+def check_row(lab, small, e, row, p, m):
+    """CHECK_CUES of one finished egg: ellipse e with its measurements `row` and probability p, cleaned mask m."""
+    if m.sum() < 60:
+        return None
+    c = max(cv2.findContours(m.astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)[0], key=cv2.contourArea)
+    centre, sides, turn = cv2.fitEllipseDirect(c)
+    fitted = np.zeros(m.shape, np.uint8)
+    cv2.ellipse(fitted, (centre, sides, turn), 1, -1)
+    inside = cv2.erode(m.astype(np.uint8), np.ones((5, 5))) > 0
+    if inside.sum() < 30:
+        inside = m
+    v = lab[inside]
+    middle = np.median(v, 0)
+    detail = np.abs(cv2.Laplacian(cv2.cvtColor(small, cv2.COLOR_BGR2GRAY).astype(np.float32), cv2.CV_32F))[inside]
+    return [*row, np.log(max(p, 1e-4) / max(1 - p, 1e-4)),
+            (m & (fitted > 0)).sum() / (m | (fitted > 0)).sum(), m.sum() / max(cv2.contourArea(cv2.convexHull(c)), 1), min(sides) / max(sides),
+            middle[0] / 100, np.hypot(*middle[1:]) / 50, middle[1] / 50, middle[2] / 50,
+            (small[inside].min(1) >= 250).mean(), (v[:, 0] < 25).mean(),
+            np.log1p(detail.mean()), np.log1p(np.hypot(*(v[:, 1:] - middle[1:]).T).mean()), edge_parts(lab, e[None])[0][0].std()]
+
+
+def with_pairs(z):
+    """Add every product of two measurements, so that "medium brown is fine, orange is not" can be learned."""
+    i, j = np.triu_indices(z.shape[1])
+    return np.hstack([z, z[:, i] * z[:, j]])
+
+
+def is_egg(rows, w):
+    """Probability that each finished result is an egg (0 for one too small to measure)."""
+    p = np.zeros(len(rows))
+    ok = [i for i, r in enumerate(rows) if r is not None]
+    if ok:
+        z = (np.array([rows[i] for i in ok]) - np.array(w["row_mean"])) / np.array(w["row_std"])
+        p[ok] = egg_probability(with_pairs(z), w)
+    return p
+
+
 def shrink(bgr, lab):
     return cv2.resize(bgr, lab.shape[1::-1], interpolation=cv2.INTER_AREA)
 
@@ -314,17 +408,33 @@ def to_label(masks, shape):
     return label
 
 
-def segment(bgr):
-    """Photo -> (label image, [probability of each egg])."""
+def segment_steps(bgr):
+    """Run the whole method and keep the result of every step (src/demo.py draws them)."""
     lab = to_lab(bgr)
-    ell, _ = fit_ellipses(lab, search_outlines(lab))
+    outlines = search_outlines(lab)
+    ell, _ = fit_ellipses(lab, outlines)
     if not len(ell):
-        return np.zeros(bgr.shape[:2], np.uint8), []
-    rows = cues(lab, ell)
+        return dict(outlines=outlines, ellipses=ell, chosen=[], grown=[], label=np.zeros(bgr.shape[:2], np.uint8), prob=[], check=[])
+    rows = describe(lab, ell)
     prob = egg_probability(rows, json.loads(WEIGHTS.read_text()))
-    keep = choose(lab, ell, prob)
-    keep = grow(grow_options(lab, ell, rows, prob, keep), keep, json.loads(GROW_WEIGHTS.read_text()))
-    masks = [ellipse_mask(ell[k], lab.shape) for k in keep]
+    chosen = choose(lab, ell, prob)
+    grown = grow(grow_options(lab, ell, rows, prob, chosen), chosen, json.loads(GROW_WEIGHTS.read_text()))
+    masks = [ellipse_mask(ell[k], lab.shape) for k in grown]
     small = shrink(bgr, lab)
     masks = [grabcut(small, m, [o for o in masks if o is not m]) for m in masks]
-    return to_label(masks, bgr.shape), prob[keep].tolist()
+    check = [check_row(lab, small, ell[k], rows[k], prob[k], m) for k, m in zip(grown, masks)]
+    return dict(outlines=outlines, ellipses=ell, chosen=chosen, grown=grown, label=to_label(masks, bgr.shape),
+                prob=prob[grown].tolist(), check=check)
+
+
+def segment(bgr):
+    """Photo that contains an egg -> (label image, [probability of each egg])."""
+    steps = segment_steps(bgr)
+    return steps["label"], steps["prob"]
+
+
+def find_eggs(bgr):
+    """Any photo, with or without eggs -> label image holding only the results that pass the egg check."""
+    steps = segment_steps(bgr)
+    keep = np.r_[False, is_egg(steps["check"], json.loads(CHECK_WEIGHTS.read_text())) >= IS_EGG]
+    return np.where(keep[steps["label"]], steps["label"], 0).astype(np.uint8)

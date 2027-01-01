@@ -8,3 +8,4 @@ torch
 torchvision
 transformers>=5.0
 imageio-ffmpeg
+pytest

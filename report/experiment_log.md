@@ -3,7 +3,7 @@
 All numbers are on the 88 development photos against the checked SAM masks (`python src/trials.py`, then `trials_shadow.py` and `trials_grow.py`).
 "Count" is the number of photos where the right number of eggs was found.
 Trials that learn weights (T6 onwards) are scored leave-one-scene-out: a scene is never scored with weights fitted on it.
-Eval photos were scored twice: after T11 (mean IoU 0.851) and after T17 (0.855). T13 to T17 were made because the first eval run showed shadow failures, but they were designed and chosen on development photos only.
+Eval photos were scored three times: after T11 (mean IoU 0.851), T17 (0.855) and T20 (0.889). T13 to T20 were made because the first eval run showed shadow failures, but they were designed and chosen on development photos only.
 
 | Trial | What changed | Mean IoU | Median IoU | IoU >= 0.8 | Boundary F1 | Count | Decision |
 |---|---|---|---|---|---|---|---|
@@ -23,7 +23,10 @@ Eval photos were scored twice: after T11 (mean IoU 0.851) and after T17 (0.855).
 | T14 | T11 + grow step decided by a second logistic regression, limit 0.8 | 0.896 | 0.975 | 76 | 0.847 | 87 | Discard |
 | T15 | T11, chooser also trained on photos with a made-up shadow | 0.871 | 0.975 | 74 | 0.831 | 86 | Discard |
 | T16 | T11 + new grow step (nine measurements), trained on real photos only | 0.894 | 0.971 | 76 | 0.845 | 87 | Discard |
-| T17 | T16 trained on real + shadowed photos, limit 0.7 | 0.901 | 0.975 | 78 | 0.854 | 87 | **Final** |
+| T17 | T16 trained on real + shadowed photos, limit 0.7 | 0.901 | 0.975 | 78 | 0.854 | 87 | Keep |
+| T18 | T17 + 3D egg under one light: three measurements in both steps | 0.916 | 0.975 | 81 | 0.867 | 87 | Keep |
+| T19 | T18 + 81 training photos from Open Images | 0.929 | 0.974 | 82 | 0.880 | 87 | Keep |
+| T20 | T19 + a second egg may differ more in size and colour | 0.929 | 0.974 | 82 | 0.880 | 87 | **Final** |
 
 ## Why each one was tried, and what it taught
 
@@ -92,6 +95,59 @@ Scratch runs on development photos only, scored at 256 px with two shadowed copi
 
 T13 and T14 are in `src/trials_shadow.py`, T15 to T17 in `src/trials_grow.py`. GrabCut starts from random clusters, so the boundary F1 of a trial can move by about 0.003 between runs.
 
+## T18 to T20: a 3D egg under one light, and photos from other places
+
+**Idea.** A shadow line looks like an edge only in 2D. At a real edge the egg's surface turns away from the camera, at a shadow line it does not. So place a 3D egg on every candidate, solve for the light that best explains its brightness, and measure how well that works.
+
+First runs, development photos only, scored at 256 px (which is why T17 reads 0.895). "Shadowed" is one shadowed copy per photo. Measurements: A = error with soft light of first order, B = second order, C = error with one light, D = 90th percentile of B, E = rim against middle, F = how one-sided the light is.
+
+| Measurements added | In the chooser: real / shadowed | In the grow step | In both |
+|---|---|---|---|
+| None (T17) | 0.895 / 0.758 | | |
+| A | 0.884 / 0.747 | 0.895 / 0.759 | 0.886 / 0.748 |
+| B | 0.887 / 0.732 | 0.895 / 0.756 | 0.887 / 0.733 |
+| C | 0.882 / 0.721 | 0.895 / 0.756 | 0.889 / 0.721 |
+| B, E | 0.902 / 0.752 | 0.899 / 0.772 | 0.906 / 0.762 |
+| C, F | 0.897 / 0.753 | 0.895 / 0.768 | 0.896 / 0.767 |
+| All six | 0.908 / 0.779 | 0.898 / 0.775 | 0.908 / 0.795 |
+
+The error alone (A, B, C) makes the choice worse. E and F bring the gain: without E the shadowed copies fall back to 0.759, without F to 0.756; leaving out any other one changes little (0.792 to 0.816). Other settings of the grow step with all six (strength 0.03 or 0.3, limits 0.5 to 0.8) give 0.902 to 0.909 on real and 0.783 to 0.812 on shadowed photos.
+
+Then with training photos from other places (84 at this point, five-fold):
+
+| Method | Trained on | Dev | Dev shadowed | Other places | Other places shadowed |
+|---|---|---|---|---|---|
+| T17 | dev | 0.895 | 0.758 | 0.724 | 0.585 |
+| E, F | dev | 0.920 | 0.830 | 0.760 | 0.629 |
+| C, E, F | dev | 0.910 | 0.816 | 0.752 | 0.615 |
+| All six | dev | 0.908 | 0.795 | 0.754 | 0.623 |
+| T17 | dev + other places | 0.899 | 0.754 | 0.717 | 0.604 |
+| E, F | dev + other places | 0.922 | 0.844 | 0.753 | 0.641 |
+| **C, E, F** | dev + other places | **0.931** | 0.849 | 0.753 | 0.641 |
+| All six | dev + other places | 0.926 | 0.858 | 0.756 | 0.654 |
+
+C, E, F was chosen: best on development photos and simpler than all six. Eight rules for accepting a second egg were compared next. Allowing more difference in size (0.45 to 2.2 times) and colour raised photos with several eggs from 0.615 to 0.661 and changed the rest by 0.002 or less. A lower probability limit found more eggs but hurt photos with one egg, so it stays at 0.6.
+
+**Where the extra photos come from.** LVIS was tried first and dropped, because nearly all of its egg photos show fried eggs or sandwiches. Open Images has more whole eggs. Kept were photos with at most six boxed eggs, all whole, the largest covering at least 3 % of the photo; this was decided by looking at the photos, before any scoring. Three training photos by photographers who also appear in the blind part were removed, and one that shows the same egg as a blind photo.
+
+**Blind test (44 photos, method frozen, scored once).** T20 0.658, T17 0.676: no gain (95 % range of the difference -0.063 to 0.026). One egg: 0.669 against 0.750. Several eggs: 0.652 against 0.638. So the gain on 81 training photos in cross-validation (0.729 to 0.791) did not repeat on new ones. Nothing was changed after this.
+
+**Photos without an egg (200 from LVIS, checked by people).** Best "egg" at least 50 % sure in 34 % of them, at least 70 % in 20 %, at least 90 % in 8 %. Steps 1 to 5 always give a best guess, so something is drawn on every photo.
+
+**T21: is it an egg at all? Keep, as an extra step for photos that may not contain an egg.** The worst of those 200 photos showed ragged outlines, pure white windows and screens, and black hats, which the nine measurements do not describe. So 13 more are taken from the finished egg (roundness, colour, clipping, fine texture and so on), and a separate logistic regression decides. Trained on the results on the 88 development and 81 extra photos (with shadowed copies), 500 new photos without eggs and 172 photos of look-alikes (balls, fruit, bulbs, bowls). Ten-fold, whole scenes together:
+
+| | Limit | Everyday photos with a false egg | Look-alikes with a false egg | Development eggs kept | Other eggs kept | Wrong shapes on egg photos removed |
+|---|---|---|---|---|---|---|
+| T20, no check | 0.5 | 37 % | 67 % | 97 % | 95 % | 35 % |
+| 22 measurements | 0.3 | 7 % | 29 % | 97 % | 90 % | 61 % |
+| **22 measurements and their pairs** | **0.3** | **6 %** | **21 %** | **97 %** | **85 %** | **68 %** |
+
+Also tried: three more measurements (strong lines inside, marks on the shell, distance from the brown egg colours) changed nothing; a random forest and boosted trees were no better. All limits are in `results/trials_check.csv`.
+
+Test on photos never used before, run once (`results/check_test.csv`): false eggs in 10 % of 319 everyday photos (39 % before) and 24 % of 209 look-alikes (69 % before). Correctly found eggs that pass: 21 of 21 on the evaluation photos, 58 of 69 on the 44 photos from other places. All 6 wrong shapes there were refused. The scores of T1 to T20 do not use this check, because every photo of the assignment contains an egg.
+
+T18 to T20 are in `src/trials_3d.py`. The final weights are trained on all development and extra training photos; the weights used up to T17 are in `data/early/`.
+
 ## Speed test
 
 Number of ellipses polished per photo: 60, 120 or 400. The best candidate for the hardest egg was equally good (mean IoU 0.911, 0.910, 0.910), so 60 is used.
@@ -108,4 +164,4 @@ Rough versions of T1, T3, T4 and T5 were first tried on 11 photos, then on 45 mo
 | V2 | Search distance grows with time lost, pieces between fingers are joined, patch must touch skin, wide colour range | 108 / 70 | Discard: latched on to the jeans at 29 s and missed clearly visible eggs |
 | V3 | Tighter colour range measured from the video (blue-yellow within 2.5) | 159 / 78 | Discard alone: a dark gap between finger and egg broke the skin test |
 | V4 | V3 + wider skin margin + ignore pixels that look like the empty scene | 66 / 27 | Keep |
-| V5 | V4 + large patches do not need skin next to them | 34 / 24 | **Final** |
+| V5 | V4 + large patches do not need skin next to them | 34 / 24 | **Final** (34 / 25 with the T20 detections) |

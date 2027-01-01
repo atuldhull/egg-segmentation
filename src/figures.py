@@ -8,6 +8,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 
+import egg3d
 import eggseg as eg
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -22,8 +23,9 @@ TRIALS = {
     "T10": "T7 + snap to edge", "T11": "T7 + GrabCut", "T12": "T11 + smoothing",
     "T13": "T11 + grow, fixed rules", "T14": "T11 + grow, learned (limit 0.8)",
     "T15": "T11, chooser trained with shadows", "T16": "T11 + new grow, real photos only",
-    "T17": "T11 + new grow, with shadows (final)"}
-KEPT = {"T4", "T5", "T7", "T11", "T17"}
+    "T17": "T11 + new grow, with shadows",
+    "T18": "T17 + 3D egg under one light", "T19": "T18 + 81 photos from other places", "T20": "T19 + looser rule for a second egg (final)"}
+KEPT = {"T4", "T5", "T7", "T11", "T17", "T18", "T19", "T20"}
 
 
 def rows(name):
@@ -49,7 +51,8 @@ def trials():
         if x["trial"] in ("T13", "T14 limit 0.8"):
             r.append({**x, "trial": x["trial"][:3]})
     r += [{**x, "trial": x["trial"][:3]} for x in rows("trials_grow") if x["trial"] in ("T15", "T16", "T17 limit 0.7")]
-    fig, ax = plt.subplots(figsize=(6.4, 4.8))
+    r += [x for x in rows("trials_3d") if x["trial"] != "T17"]
+    fig, ax = plt.subplots(figsize=(6.4, 5.4))
     y = np.arange(len(r))[::-1]
     v = [float(x["mean_iou"]) for x in r]
     ax.barh(y, v, height=0.62, color=[BLUE if x["trial"] in KEPT else GREY for x in r])
@@ -126,7 +129,7 @@ def steps(p=112):
     found = eg.search_outlines(lab)
     ell, _ = eg.fit_ellipses(lab, found)
     import json
-    prob = eg.egg_probability(eg.cues(lab, ell), json.loads(eg.WEIGHTS.read_text()))
+    prob = eg.egg_probability(eg.describe(lab, ell), json.loads(eg.WEIGHTS.read_text()))
     a, b, c, d = (small.copy() for _ in range(4))
     for _, _, pts in found[:60]:
         cv2.polylines(a, [np.round(pts).astype(np.int32)], True, (244, 114, 48), 1)
@@ -145,31 +148,42 @@ def steps(p=112):
     fig.savefig(OUT / "steps.png")
 
 
-def shadow_step(photos=(153, 28, 142), copies=((33, 1), (109, 1))):
-    """Before (orange) and after (blue) the shadow step: three real dev photos, two with a made-up shadow."""
-    import json
-    import trials_grow
-    w, g = json.loads(eg.WEIGHTS.read_text()), json.loads(eg.GROW_WEIGHTS.read_text())
-    fig, axes = plt.subplots(1, 5, figsize=(6.8, 1.65))
-    for ax, (p, copy) in zip(axes, [(p, 0) for p in photos] + list(copies)):
-        bgr = cv2.imread(str(ROOT / f"data/images/{p:03d}.jpg"))
-        if copy:
-            bgr = trials_grow.add_shadow(bgr, label("data/sam_masks", p), np.random.default_rng(1000 * p + copy))
-        lab = eg.to_lab(bgr)
-        ell, _ = eg.fit_ellipses(lab, eg.search_outlines(lab))
-        rows_ = eg.cues(lab, ell)
-        prob = eg.egg_probability(rows_, w)
-        keep = eg.choose(lab, ell, prob)
-        new = eg.grow(eg.grow_options(lab, ell, rows_, prob, keep), keep, g)
-        im = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
-        for ks, c in ((new, (37, 125, 224)), (keep, (244, 114, 48))):
-            for k in ks:
-                outline(im, cv2.resize(eg.ellipse_mask(ell[k], lab.shape).astype(np.uint8), im.shape[1::-1]), c, 7)
-        ax.imshow(im)
-        ax.set_title(f"{p}" + (", shadow added" if copy else ""), fontsize=8)
+def solid(photos=(4, 33, 142, 10, 12)):
+    """Photo, recovered shape and light, and a drawn 3D egg put back in its place (dev photos)."""
+    fig, axes = plt.subplots(3, len(photos), figsize=(6.8, 4.25))
+    for col, p in zip(axes.T, photos):
+        im, lab = photo(p), label("results/predictions", p)
+        r = egg3d.reconstruct(im, lab == 1)
+        shape, light = r["shape"], r["light"]
+        marked = cv2.polylines(im.copy(), [egg3d.outline(shape).round().astype(np.int32)], True, (37, 125, 224), 5)
+        a = shape[:2] + light[:2] * shape[3] * 0.7
+        cv2.arrowedLine(marked, tuple(a.astype(int).tolist()), tuple(shape[:2].astype(int).tolist()), (255, 170, 0), 7, tipLength=0.25)
+        inside, n = egg3d.facing(shape, lab.shape)
+        shell = (np.median(r["shell"][100:156, 60:200], (0, 1)) / 255) ** 2.2
+        drawn = im.copy()
+        shade = r["ambient"] + (1 - r["ambient"]) * np.clip(n @ light, 0, None)
+        drawn[inside] = (255 * np.clip(shell * shade[..., None], 0, 1) ** (1 / 2.2))[inside]
+        for ax, v in zip(col, (im, marked, drawn)):
+            ax.imshow(v)
+            ax.axis("off")
+        col[0].set_title(str(p), fontsize=8)
+    fig.tight_layout(pad=0.4)
+    fig.savefig(OUT / "solid.png")
+
+
+def other_places(n=10):
+    """Photos from other places, evenly spaced from the best to the worst score (not picked by eye)."""
+    r = sorted(rows("blind_per_photo"), key=lambda x: -float(x["iou"]))
+    fig, axes = plt.subplots(2, n // 2, figsize=(6.8, 2.75))
+    for ax, i in zip(axes.flat, np.linspace(0, len(r) - 1, n).round().astype(int)):
+        p = r[i]["photo"]
+        im = cv2.cvtColor(cv2.imread(str(ROOT / f"data/extra/images/{p}.jpg")), cv2.COLOR_BGR2RGB)
+        true, pred = (cv2.imread(str(ROOT / f"{f}/{p}.png"), 0) for f in ("data/extra/sam_masks", "results/predictions"))
+        ax.imshow(outline(outline(im, true, (0, 200, 0)), pred, (255, 30, 30)))
+        ax.set_title(f"IoU {float(r[i]['iou']):.2f}", fontsize=8)
         ax.axis("off")
     fig.tight_layout(pad=0.4)
-    fig.savefig(OUT / "shadow_step.png")
+    fig.savefig(OUT / "other_places.png")
 
 
 def task1():
@@ -203,9 +217,10 @@ if __name__ == "__main__":
     trials()
     by_scene()
     errors()
-    failures("failures_eval", [149, 3, 122, 107, 52])
-    failures("failures_dev", [125, 117, 123, 41, 12])
+    failures("failures_eval", [126, 3, 122, 107, 151])
+    failures("failures_dev", [117, 125, 118, 12, 144])
     steps()
-    shadow_step()
     task1()
-    tracking()
+    solid()
+    other_places()
+    tracking() if (ROOT / "results/egg_tracking.mp4").exists() else None

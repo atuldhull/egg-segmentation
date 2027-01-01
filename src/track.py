@@ -47,7 +47,7 @@ def detect_chunk(span):
         ell, _ = eg.fit_ellipses(lab, eg.search_outlines(lab))
         eggs = []
         if len(ell):
-            prob = eg.egg_probability(eg.cues(lab, ell), w)
+            prob = eg.egg_probability(eg.describe(lab, ell), w)
             keep = [k for k in eg.choose(lab, ell, prob, MIN_PROB) if prob[k] >= MIN_PROB]
             masks = [eg.ellipse_mask(ell[k], lab.shape) for k in keep]
             small = eg.shrink(bgr, lab)

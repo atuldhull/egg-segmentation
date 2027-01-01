@@ -1,9 +1,11 @@
 """Task 3: score the final method against the SAM masks.
 
-    python src/evaluate.py          eval photos (run twice: at T11 and at T17, see the report)
+    python src/evaluate.py          eval photos (run three times: at T11, T17 and T20, see the report)
+    python src/evaluate.py blind    44 photos from other places (data/extra), with T17 for comparison
     python src/evaluate.py dev      dev photos (weights were fitted on these, so slightly optimistic)
 """
 import csv
+import json
 import sys
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
@@ -14,16 +16,36 @@ import numpy as np
 import eggseg as eg
 import metrics
 import split
+import trials
+import trials_3d
+import trials_grow
 
 ROOT = Path(__file__).resolve().parents[1]
 cv2.setNumThreads(1)
 
 
+def t17(bgr):
+    """The method before the light cues and the extra training photos."""
+    lab = eg.to_lab(bgr)
+    ell, _ = eg.fit_ellipses(lab, eg.search_outlines(lab))
+    w, g = (json.loads(trials.EARLY_WEIGHTS.with_name(f"{n}_weights.json").read_text()) for n in ("choose", "grow"))
+    rows = eg.cues(lab, ell)
+    prob = eg.egg_probability(rows, w)
+    keep = eg.choose(lab, ell, prob, **trials.EARLY)
+    keep = eg.grow(eg.grow_options(lab, ell, rows, prob, keep, light=False), keep, g)
+    masks = [eg.ellipse_mask(ell[k], lab.shape) for k in keep]
+    return eg.to_label([eg.grabcut(eg.shrink(bgr, lab), m, [o for o in masks if o is not m]) for m in masks], bgr.shape)
+
+
 def run(photo):
-    bgr = cv2.imread(str(ROOT / f"data/images/{photo:03d}.jpg"))
-    true = cv2.imread(str(ROOT / f"data/sam_masks/{photo:03d}.png"), 0)
+    bgr, true = trials_3d.read(photo)
+    cv2.setRNGSeed(0)  # GrabCut uses random numbers
     label, prob = eg.segment(bgr)
-    cv2.imwrite(str(ROOT / f"results/predictions/{photo:03d}.png"), label)
+    cv2.imwrite(str(ROOT / f"results/predictions/{photo if isinstance(photo, str) else f'{photo:03d}'}.png"), label)
+    if isinstance(photo, str):
+        cv2.setRNGSeed(0)
+        old = metrics.score(t17(bgr), true)
+        return dict(photo=photo, **metrics.score(label, true), top_probability=max(prob), t17_iou=old["iou"], t17_eggs_matched=old["eggs_matched"])
     # was a good ellipse available, i.e. is a failure the search's fault or the choice's?
     lab = eg.to_lab(bgr)
     ell, _ = eg.fit_ellipses(lab, eg.search_outlines(lab))
@@ -34,7 +56,7 @@ def run(photo):
 
 
 def main(side):
-    scenes = {p: s for p, (s, d) in split.load().items() if d == side}
+    scenes = {p: s for p, (s, d) in split.load().items() if d == side} or {p: "other places" for p in trials_3d.extra_photos("blind")}
     (ROOT / "results/predictions").mkdir(exist_ok=True)
     with ProcessPoolExecutor(5) as ex:
         rows = [dict(scene=scenes[r["photo"]], **r) for r in ex.map(run, scenes)]
@@ -49,6 +71,9 @@ def main(side):
     print(f"  IoU >= 0.8: {(col('iou') >= 0.8).sum()}  count right: {(col('eggs_found') == col('eggs_true')).sum()}")
     draw = np.random.default_rng(0).integers(0, len(rows), (5000, len(rows)))
     print("  95 % interval of the mean IoU (bootstrap over photos):", np.percentile(col("iou")[draw].mean(1), [2.5, 97.5]).round(2))
+    if side == "blind":
+        print(f"  T17 on the same photos: mean {col('t17_iou').mean():.3f}  median {np.median(col('t17_iou')):.3f}  matched {col('t17_eggs_matched').sum():.0f}")
+        print("  95 % interval of the gain:", np.percentile((col("iou") - col("t17_iou"))[draw].mean(1), [2.5, 97.5]).round(3))
     m, f, t = col("eggs_matched").sum(), col("eggs_found").sum(), col("eggs_true").sum()
     print(f"  eggs: {t:.0f} true, {f:.0f} found, {m:.0f} matched (IoU >= 0.5)")
     for s in sorted(set(scenes.values())):
@@ -56,4 +81,4 @@ def main(side):
 
 
 if __name__ == "__main__":
-    main("dev" if "dev" in sys.argv else "eval")
+    main(next((s for s in ("dev", "blind") if s in sys.argv), "eval"))

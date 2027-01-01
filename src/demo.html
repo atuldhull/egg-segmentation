@@ -1,0 +1,481 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Find the egg</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M16 2c6 0 11 9 11 16a11 11 0 0 1-22 0C5 11 10 2 16 2z' fill='%23ffb800'/></svg>">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+:root { --ground: #d8f1f0; --ink: #12343d; --butter: #ffe08a; --yolk: #ffb800; --shell: #fffdf7; --carton: #1f6b78; --well: #154e59;
+  --egg: 50% 50% 50% 50% / 60% 60% 40% 40%; }
+* { box-sizing: border-box; margin: 0; }
+body { height: 100vh; min-height: 40rem; padding: 1.25rem 1.75rem 1.5rem; display: grid; gap: 1rem 1.25rem;
+  grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) clamp(22rem, 54vh, 31rem); background: var(--ground); color: var(--ink);
+  font: 400 1rem/1.4 Rubik, system-ui, sans-serif; }
+button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; }
+:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+[hidden] { display: none !important; }
+
+header { grid-column: 1 / -1; display: flex; align-items: center; gap: 1.25rem; }
+h1 { font-size: 2.4rem; font-weight: 800; line-height: 1; letter-spacing: -.03em; }
+header p { flex: 1; }
+.add { background: var(--ink); color: #fff; font-weight: 500; padding: .75rem 1.4rem; border-radius: 2rem; transition: transform .15s; }
+.add:hover { transform: scale(1.04); }
+
+.show { display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: .9rem; }
+#stage { position: relative; overflow: hidden; border-radius: 1.75rem; background: var(--ink); }
+#blur { position: absolute; inset: -3rem; background: center / cover; filter: blur(28px) brightness(.5); }
+#stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; transition: opacity .3s; }
+#solid { touch-action: none; cursor: grab; } #solid:active { cursor: grabbing; }
+#sun { position: absolute; width: 3.4rem; height: 3.4rem; margin: -1.7rem; border-radius: 50%; background: var(--yolk); box-shadow: 0 0 0 .5rem #ffb80055, 0 0 3rem .6rem #ffd76a; cursor: grab; touch-action: none; }
+#stage.busy canvas { opacity: .25; }
+#stage.drop { box-shadow: 0 0 0 6px var(--yolk); }
+#says { max-width: calc(100% - 9rem); position: absolute; left: 1.1rem; bottom: 1.1rem; padding: .55rem 1.1rem; border-radius: 2rem; color: #fff; font-weight: 500; }
+#play { position: absolute; right: 1.1rem; bottom: 1.1rem; padding: .55rem 1.1rem; border-radius: 2rem; background: #fff; font-weight: 500; }
+#stage.busy #says, #stage.busy #play, #stage.busy #sun { visibility: hidden; }
+
+#steps { display: grid; grid-template-columns: repeat(6, 1fr); gap: .7rem; }
+.step { --c: var(--strong); display: grid; align-content: start; position: relative; overflow: hidden; padding: .7rem .9rem .95rem; text-align: left; border-radius: 1.1rem;
+  background: var(--soft); transition: transform .2s; }
+.step:hover { transform: translateY(-3px); }
+.step b { display: block; font-size: 1.1rem; font-weight: 700; }
+.step span { font-size: .9rem; }
+.step::after { content: ""; position: absolute; left: 0; bottom: 0; height: .4rem; width: 100%; background: var(--c);
+  transform: scaleX(var(--p, 0)); transform-origin: left; }
+.step[aria-pressed=true] { box-shadow: inset 0 0 0 3px var(--c); }
+
+aside { display: grid; grid-template-rows: auto auto; align-content: start; gap: 1.25rem; }
+.result { display: grid; grid-template-columns: 38% 1fr; gap: 1.2rem; align-items: center; padding: 1.25rem; border-radius: 1.75rem; background: var(--butter); }
+.gauge { position: relative; }
+.gauge svg { display: block; width: 100%; }
+.gauge output { position: absolute; inset: 14% 0 0; display: grid; place-items: center; font-size: 2.5rem; font-weight: 800; letter-spacing: -.03em; }
+#answer strong { display: block; font-size: 1.5rem; font-weight: 700; line-height: 1.12; margin-bottom: .4rem; }
+#answer p { font-size: .95rem; }
+.compare { display: flex; align-items: center; gap: .5rem; margin-top: .7rem; font-size: .95rem; font-weight: 500; cursor: pointer; }
+.compare input { width: 1.15rem; height: 1.15rem; accent-color: #d81b7a; }
+
+.carton { padding: 1.1rem 1.1rem 1.2rem; border-radius: 1.75rem; background: var(--carton); color: #fff; }
+.carton p { margin: 0 .2rem .8rem; font-size: .95rem; }
+.tabs { display: flex; gap: .4rem; margin-bottom: .7rem; }
+.tabs button { padding: .4rem .9rem; border-radius: 2rem; background: var(--well); font-size: .95rem; font-weight: 500; }
+.tabs button[aria-pressed=true] { background: #fff; color: var(--ink); }
+.tabs :focus-visible { outline-color: #fff; }
+#other { max-height: calc(4 * clamp(3.3rem, 8.1vh, 4.7rem)); overflow: hidden auto; padding-right: .4rem; align-content: start; scrollbar-color: #8fcbd2 transparent; }
+.wells { display: grid; grid-template-columns: repeat(6, 1fr); gap: .5rem; }
+.well { aspect-ratio: 1; display: grid; place-items: center; border-radius: 50%; background: var(--well); box-shadow: inset 0 4px 0 #0f3d47; transition: background .2s; }
+.well > * { width: 66%; height: 82%; object-fit: cover; border-radius: var(--egg); }
+.fresh .well > * { animation: drop .45s calc(var(--i) * 22ms) cubic-bezier(.3, 1.5, .6, 1) backwards; }
+.well span { display: grid; place-items: center; border: 2px dashed #8fcbd2; font-size: 1.3rem; }
+.well:hover > * { animation: rock .5s ease-in-out; }
+.well:focus-visible { outline-color: #fff; }
+.well[aria-pressed=true] { background: var(--yolk); box-shadow: none; }
+
+#flyer { position: fixed; z-index: 2; pointer-events: none; object-fit: cover; border-radius: var(--egg); background: var(--shell); box-shadow: 0 .8rem 2rem #0006; }
+@keyframes drop { from { transform: translateY(-2.5rem); opacity: 0; } }
+@keyframes rock { 25% { transform: rotate(-14deg); } 60% { transform: rotate(11deg); } }
+
+@media (max-width: 64rem) {
+  body { height: auto; grid-template: none / minmax(0, 1fr); padding: 1rem; }
+  header { flex-wrap: wrap; } header p { flex-basis: 100%; order: 3; } h1 { flex: 1; font-size: 1.8rem; white-space: nowrap; }
+  .show { grid-template-rows: auto auto; }
+  #stage { aspect-ratio: 1; }
+  #steps { gap: .4rem; } .step { padding: .5rem .5rem .8rem; border-radius: .8rem; }
+  #steps { grid-template-columns: repeat(3, 1fr); } #sun { width: 2.6rem; height: 2.6rem; margin: -1.3rem; }
+}
+@media (prefers-reduced-motion: reduce) { *, *::after { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Find the egg</h1>
+  <p>Classical image processing, no neural network.</p>
+  <button class="add" id="add">Try your own photo</button>
+  <input type="file" id="file" accept="image/*" hidden>
+</header>
+<section class="show">
+  <div id="stage"><div id="blur"></div><canvas id="view" role="img" aria-label="Photo with the egg outlined"></canvas>
+    <canvas id="solid" hidden role="img" aria-label="3D egg. Drag to turn it."></canvas>
+    <button id="sun" hidden aria-label="Light. Drag it, or use the arrow keys."></button>
+    <div id="says" hidden></div><button id="play" hidden></button></div>
+  <div id="steps"></div>
+</section>
+<aside>
+  <div class="result">
+    <div class="gauge">
+      <svg viewBox="0 0 200 250" aria-hidden="true">
+        <defs><clipPath id="egg"><path d="M100 6C152 6 192 88 192 152A92 92 0 0 1 8 152C8 88 48 6 100 6Z"/></clipPath></defs>
+        <g clip-path="url(#egg)"><path fill="#fffdf7" d="M0 0H200V250H0Z"/><path id="yolk" fill="#ffb800"/></g>
+        <path fill="none" stroke="#12343d" stroke-width="6" d="M100 6C152 6 192 88 192 152A92 92 0 0 1 8 152C8 88 48 6 100 6Z"/>
+      </svg>
+      <output id="score"></output>
+    </div>
+    <div><div id="answer" aria-live="polite"></div>
+      <label class="compare" id="compare" hidden><input type="checkbox" id="sam"> Show SAM's outline</label></div>
+  </div>
+  <div class="carton">
+    <div class="tabs"><button id="tab0" aria-pressed="true">22 test photos</button><button id="tab1" aria-pressed="false">44 from other places</button></div>
+    <p id="note"></p>
+    <div class="wells" id="wells"></div>
+    <div class="wells" id="other" hidden></div>
+  </div>
+</aside>
+
+<script>
+const $ = id => document.getElementById(id)
+// name, seconds, strong colour, soft colour
+const STEPS = [["Search", 1.9, "#2f7bff", "#cfe2ff"], ["Fit", 1.2, "#8a4dff", "#e4d8ff"], ["Choose", 1.7, "#ff5a3c", "#ffd6cd"],
+  ["Grow", .9, "#12a15a", "#c8efd3"], ["Check", 2.2, "#ffb800", "#ffe9a8"], ["3D", 3.4, "#e0389a", "#ffd3ea"]]
+const ENDS = STEPS.map((_, i) => STEPS.slice(0, i + 1).reduce((sum, s) => sum + s[1], 0)), TOTAL = ENDS[5]
+const still = matchMedia("(prefers-reduced-motion: reduce)").matches
+const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`
+const clamp = x => Math.max(0, Math.min(1, x))
+const smooth = x => { x = clamp(x); return x * x * (3 - 2 * x) }
+let r = null, t = 0, stop = 0, playing = false, last = 0, request = 0, own = 0
+
+// ---------------------------------------------------------------- shapes
+const middle = p => [p.reduce((s, q) => s + q[0], 0) / p.length, p.reduce((s, q) => s + q[1], 0) / p.length]
+const scaled = (p, [cx, cy], s) => p.map(([x, y]) => [cx + (x - cx) * s, cy + (y - cy) * s])
+
+function even(p, n = 180) {  // the same outline as n evenly spaced points
+  const far = [0]
+  for (let i = 1; i <= p.length; i++) far.push(far[i - 1] + Math.hypot(p[i % p.length][0] - p[i - 1][0], p[i % p.length][1] - p[i - 1][1]))
+  let i = 0
+  return Array.from({length: n}, (_, k) => {
+    const d = far[p.length] * k / n
+    while (far[i + 1] < d) i++
+    const f = (d - far[i]) / (far[i + 1] - far[i] || 1), a = p[i], b = p[(i + 1) % p.length]
+    return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]
+  })
+}
+
+function morph(a, b) {  // pair up the points of two outlines; returns a function from 0..1 to the shape in between
+  a = even(a); b = even(b)
+  const area = p => p.reduce((s, q, i) => { const z = p[(i + 1) % p.length]; return s + q[0] * z[1] - z[0] * q[1] }, 0)
+  if (area(a) * area(b) < 0) b.reverse()
+  const cost = s => a.reduce((sum, q, i) => { const z = b[(i + s) % b.length]; return sum + (q[0] - z[0]) ** 2 + (q[1] - z[1]) ** 2 }, 0)
+  const shift = b.map((_, s) => [cost(s), s]).sort((x, y) => x[0] - y[0])[0][1]
+  return f => a.map((q, i) => { const z = b[(i + shift) % b.length]; return [q[0] + (z[0] - q[0]) * f, q[1] + (z[1] - q[1]) * f] })
+}
+
+function prepare(d) {
+  const size = p => p.map(([x, y]) => [x * d.width, y * d.height])
+  d.outlines = d.outlines.map(size); d.ellipses = d.ellipses.map(size); d.final = d.final.map(size); d.refused = d.refused.map(size)
+  if (d.sam) d.sam = d.sam.map(size)
+  // an outline starts at angle 0 and has 64 points, so points 0 and 16 give back the grid point it grew from
+  d.seeds = d.outlines.map(p => [p[16][0], p[0][1]])
+  const reach = Math.hypot(d.width, d.height) / 2
+  d.wait = d.seeds.map(([x, y]) => Math.hypot(x - d.width / 2, y - d.height / 2) / reach)
+  d.rejected = d.ellipses.map((_, i) => i).filter(i => !d.chosen.includes(i)).reverse()  // worst fit leaves first
+  d.growing = d.chosen.map((k, i) => morph(d.ellipses[k], d.ellipses[d.grown[i]]))
+  const near = d.grown.map(k => { const c = middle(d.ellipses[k])
+    return [...d.final, ...d.refused].sort((a, b) => Math.hypot(...middle(a).map((v, i) => v - c[i])) - Math.hypot(...middle(b).map((v, i) => v - c[i])))[0] })
+  d.cleaning = d.grown.map((k, i) => near[i] ? morph(d.ellipses[k], near[i]) : () => d.ellipses[k])
+  return d
+}
+
+// ---------------------------------------------------------------- drawing: everything on screen depends only on t
+const ctx = $("view").getContext("2d")
+const trace = (p, part = 1) => {
+  const n = Math.ceil(p.length * part)
+  for (let i = 0; i < n; i++) i ? ctx.lineTo(...p[i]) : ctx.moveTo(...p[i])
+  if (part === 1) ctx.closePath()
+}
+function line(shapes, colour, width, alpha = 1, part = 1) {
+  if (!shapes.length || alpha <= 0 || part <= 0) return
+  ctx.beginPath(); shapes.forEach(p => trace(p, part))
+  ctx.globalAlpha = alpha; ctx.strokeStyle = colour; ctx.lineWidth = width / r.zoom; ctx.stroke(); ctx.globalAlpha = 1
+}
+const bold = (shapes, colour) => { line(shapes, "#12343d", 8); line(shapes, colour, 4.5) }
+
+function draw() {
+  if (!r) return
+  const box = $("stage").getBoundingClientRect(), dpr = devicePixelRatio || 1, W = box.width, H = box.height
+  if ($("view").width !== Math.round(W * dpr) || $("view").height !== Math.round(H * dpr)) { $("view").width = Math.round(W * dpr); $("view").height = Math.round(H * dpr) }
+  r.zoom = Math.min(W / r.width, H / r.height)
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H)
+  ctx.translate((W - r.width * r.zoom) / 2, (H - r.height * r.zoom) / 2); ctx.scale(r.zoom, r.zoom)
+  ctx.lineJoin = "round"
+  ctx.save(); ctx.beginPath(); ctx.rect(0, 0, r.width, r.height); ctx.clip()
+
+  const part = STEPS.map((s, i) => clamp((t - ENDS[i] + s[1]) / s[1])), colour = STEPS.map(s => s[2])
+  const light = smooth((part[4] - .4) / .3), found = r.final.length > 0
+  const shade = .32 * smooth(part[0] * 4) + (found ? .34 : -.32) * light
+  ctx.drawImage(r.picture, 0, 0, r.width, r.height)
+  ctx.fillStyle = `rgba(8, 30, 38, ${shade})`; ctx.fillRect(0, 0, r.width, r.height)
+
+  if (part[1] < .5) {  // search: outlines grow out of the grid points, middle first
+    const fade = 1 - part[1] * 2
+    const grown = r.outlines.map((p, i) => scaled(p, r.seeds[i], smooth((part[0] - r.wait[i] * .55) / .45)))
+    line(grown, "#7fb0ff", 1.3, .62 * fade)
+    ctx.fillStyle = "#fff"; ctx.globalAlpha = fade * (1 - smooth(part[0] * 1.6 - .6))
+    r.seeds.forEach(([x, y]) => { ctx.beginPath(); ctx.arc(x, y, 2.4 / r.zoom, 0, 7); ctx.fill() }); ctx.globalAlpha = 1
+  }
+  if (part[1] > 0 && part[2] < 1) {  // fit: ellipses are drawn round; choose: the wrong ones shrink away
+    const sweep = smooth(part[1] * 1.25 - .25)
+    const n = r.rejected.length
+    r.rejected.forEach((k, i) => {
+      const gone = smooth((part[2] - .75 * i / n) / .2)
+      if (gone < 1) line([scaled(r.ellipses[k], middle(r.ellipses[k]), 1 - .5 * gone)], gone > 0 ? "#ff7a60" : "#b48cff", 2.2, 1 - gone, sweep)
+    })
+    if (part[2] < .8) line(r.chosen.map(k => r.ellipses[k]), "#b48cff", 2.2, 1, sweep)
+  }
+  if (part[2] >= .8 && part[3] === 0) bold(r.chosen.map(k => r.ellipses[k]), colour[2])
+  if (part[3] > 0 && part[4] === 0) bold(r.growing.map(f => f(smooth(part[3] * 1.3))), "#27cf7b")
+  if (part[4] > 0) {  // clean: snap to the real edge, then only the egg stays lit
+    const shapes = part[4] < .4 ? r.cleaning.map(f => f(smooth(part[4] / .35))) : r.final
+    if (part[4] >= .4) {  // the egg check: refused shapes turn red and fade; they stay when an egg was missed
+      const gone = smooth((part[4] - .6) / .4)
+      line(r.refused, "#ff5a3c", 4.5, 1 - (r.sam && !found ? .35 : 1) * gone)
+    }
+    if (part[5] > 0 && found) {  // the egg has left the photo
+      ctx.fillStyle = `rgba(8, 30, 38, ${.55 * smooth(part[5] * 3)})`; ctx.fillRect(0, 0, r.width, r.height)
+      ctx.fillStyle = "#081e26"; ctx.beginPath(); shapes.forEach(p => trace(p)); ctx.fill()
+    } else if (light > 0) shapes.forEach(p => {
+      const [cx, cy] = middle(p), s = 1 + .07 * Math.sin(Math.PI * clamp((part[4] - .4) / .6))
+      ctx.save(); ctx.translate(cx, cy); ctx.scale(s, s); ctx.translate(-cx, -cy)
+      ctx.beginPath(); trace(p); ctx.save(); ctx.globalAlpha = light; ctx.shadowColor = "#ffd76a"; ctx.shadowBlur = 45 * dpr
+      ctx.fillStyle = "#ffd76a"; ctx.fill(); ctx.restore()
+      ctx.save(); ctx.clip(); ctx.globalAlpha = light; ctx.drawImage(r.picture, 0, 0, r.width, r.height); ctx.restore()
+      line([p], colour[4], 4.5); ctx.restore()
+    })
+    else bold(shapes, colour[4])
+  }
+  if (r.sam && $("sam").checked) { ctx.setLineDash([10 / r.zoom, 7 / r.zoom]); line(r.sam, "#ff2f92", 3.5); ctx.setLineDash([]) }
+  ctx.restore()
+
+  drawSolids(part[5], W, H)
+
+  // step cards, caption, egg gauge
+  const now = Math.max(0, ENDS.findIndex(e => t <= e + 1e-6)), swapped = r.chosen.filter((k, i) => k !== r.grown[i]).length
+  document.querySelectorAll(".step").forEach((b, i) => { b.style.setProperty("--p", part[i]); b.setAttribute("aria-pressed", i === now) })
+  const left = r.chosen.length + r.rejected.filter((_, i) => part[2] < .75 * i / r.rejected.length + .2).length
+  const says = [`Tracing the strongest edge around ${r.outlines.length} points`, `Fitting ${plural(r.ellipses.length, "ellipse")}`,
+    part[2] < 1 ? `Which one is an egg? ${left} left` : `${r.chosen.length} kept, ${r.rejected.length} thrown out`,
+    swapped ? "Part of the egg was in shadow, so take the larger shape" : "No hidden shaded part, so keep the shape",
+    light < 1 ? "Snapping to the real edge" : !found ? r.refused_an_egg ? "Refused, but this was the egg" : "Checked it: that is not an egg" : Math.max(...r.prob) < .5 ? "Best guess" : "Found it",
+    !r.solids.length ? r.sam ? "It missed the egg. Red is what it picked and refused." : "No egg here, so nothing to lift out" : part[5] < 1 ? "Rebuilding it in 3D" : "Turn the egg or move the sun. The dot is the centre of mass."][now]
+  if ($("says").textContent !== says) $("says").textContent = says
+  $("says").style.background = ["#1f63dd", "#7436ea", "#c93a1f", "#0b7a43", "#12343d", "#b51f78"][now]
+  const level = smooth((part[4] - .4) / .6), value = r.iou ?? Math.max(0, ...r.prob), top = 250 - 246 * value * level, sway = 7 * Math.sin(Math.PI * level)
+  let wave = `M0 ${top}`
+  for (let x = 10; x <= 200; x += 10) wave += `L${x} ${top + sway * Math.sin(x / 26 + t * 7)}`
+  $("yolk").setAttribute("d", wave + "V250H0Z")
+  $("score").textContent = part[4] > .4 && found ? `${Math.min(r.iou === undefined ? 99 : 100, Math.round(value * level * 100))}%` : ""
+}
+
+function frame(time) {
+  if (!playing) return
+  t = Math.min(stop, t + Math.min(.05, (time - last) / 1000)); last = time
+  draw()
+  if (t >= stop) return pause()
+  requestAnimationFrame(frame)
+}
+// ---------------------------------------------------------------- 3D egg (WebGL)
+const gl = $("solid").getContext("webgl", {antialias: true, premultipliedAlpha: false, alpha: true})
+let turned = null, sun = null, spin = [0, 0], mesh = null
+const times = (a, b) => [0, 1, 2].map(i => [0, 1, 2].map(j => a[i][0] * b[0][j] + a[i][1] * b[1][j] + a[i][2] * b[2][j]))
+const about = {x: a => [[1, 0, 0], [0, Math.cos(a), -Math.sin(a)], [0, Math.sin(a), Math.cos(a)]],
+  y: a => [[Math.cos(a), 0, Math.sin(a)], [0, 1, 0], [-Math.sin(a), 0, Math.cos(a)]],
+  z: a => [[Math.cos(a), -Math.sin(a), 0], [Math.sin(a), Math.cos(a), 0], [0, 0, 1]]}
+if (gl) {
+  const make = (kind, code) => { const s = gl.createShader(kind); gl.shaderSource(s, code); gl.compileShader(s); return s }
+  const prog = gl.createProgram()
+  gl.attachShader(prog, make(gl.VERTEX_SHADER, `attribute vec3 p, n; uniform mat3 turn; uniform vec3 at; uniform vec2 size; uniform float com;
+    varying vec3 vn; varying vec2 uv, off;
+    void main() { uv = p.xy * 200. / 256. + .5; vn = turn * n; vec3 q = turn * (p - vec3(com, 0, 0)) * at.z; off = q.xy;
+      gl_Position = vec4((at.x + q.x) / size.x * 2. - 1., 1. - (at.y + q.y) / size.y * 2., -q.z / 4000., 1); }`))
+  gl.attachShader(prog, make(gl.FRAGMENT_SHADER, `precision mediump float; varying vec3 vn; varying vec2 uv, off;
+    uniform sampler2D shell; uniform vec3 light; uniform float ambient, dot_;
+    void main() { vec3 c = pow(texture2D(shell, uv).rgb, vec3(2.2)) * (ambient + (1. - ambient) * max(0., dot(normalize(vn), light)));
+      c = pow(c, vec3(1. / 2.2)); float d = length(off);
+      c = mix(c, vec3(.88, .22, .6), dot_ * (1. - smoothstep(6., 7.5, d))); c = mix(c, vec3(1), dot_ * smoothstep(6., 7., d) * (1. - smoothstep(9., 10., d)));
+      gl_FragColor = vec4(c, 1); }`))
+  gl.linkProgram(prog); gl.useProgram(prog); gl.enable(gl.DEPTH_TEST)
+  const at = name => gl.getUniformLocation(prog, name)
+  mesh = {turn: at("turn"), at: at("at"), size: at("size"), com: at("com"), light: at("light"), ambient: at("ambient"), dot: at("dot_"),
+    p: gl.getAttribLocation(prog, "p"), n: gl.getAttribLocation(prog, "n")}
+}
+
+function build(e) {  // the egg curve turned round its long axis; the length is 1
+  const B = e.width / e.length, w = e.w / e.length, N = 48, M = 72, data = []
+  const r2 = x => B * B / 4 * Math.max(0, 1 - 4 * x * x) / (1 + 8 * w * x + 4 * w * w)
+  const point = (i, j) => {
+    const x = -Math.cos(Math.PI * i / N) / 2, a = 2 * Math.PI * j / M, rad = Math.sqrt(r2(x)), h = 1e-4
+    const slope = i % N ? (r2(x + h) - r2(x - h)) / (4 * h) : -Math.sign(x)
+    const n = i % N ? [-slope, rad * Math.cos(a), rad * Math.sin(a)] : [Math.sign(x), 0, 0], s = Math.hypot(...n)
+    return [x, rad * Math.cos(a), rad * Math.sin(a), n[0] / s, n[1] / s, n[2] / s]
+  }
+  for (let i = 0; i < N; i++) for (let j = 0; j < M; j++)
+    for (const [a, b] of [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]]) data.push(...point(i + a, j + b))
+  const buffer = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buffer); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.STATIC_DRAW)
+  const shell = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, shell)
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, e.picture)
+  for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v)
+  return {buffer, shell, count: data.length / 6}
+}
+
+function drawSolids(p, W, H) {
+  const on = p > 0 && gl && r.solids.length > 0
+  $("solid").hidden = !on; $("sun").hidden = !on || p < 1
+  if (!on) return
+  const dpr = devicePixelRatio || 1, n = r.solids.length, left = (W - r.width * r.zoom) / 2, top = (H - r.height * r.zoom) / 2
+  if ($("solid").width !== Math.round(W * dpr) || $("solid").height !== Math.round(H * dpr)) { $("solid").width = Math.round(W * dpr); $("solid").height = Math.round(H * dpr) }
+  gl.viewport(0, 0, $("solid").width, $("solid").height); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
+  const move = smooth(p / .45), px = r.width * r.zoom
+  // eggs move to a row in the middle, in the order they stand in the photo
+  const order = r.solids.map((_, i) => i).sort((a, b) => r.solids[a].at[0] - r.solids[b].at[0])
+  order.forEach((i, place) => {
+    const e = r.solids[i], c = Math.cos(e.turn), s = Math.sin(e.turn), off = (e.com - .5) * e.length
+    e.mesh ??= build(e)
+    const from = [left + (e.at[0] + off * c) * px, top + (e.at[1] + off * s) * px, e.length * px]
+    const to = [(place + .5) / n * W, H * .45, Math.min(H * .55, W / n * .7)]
+    const turn = times(times(turned ?? about.y(0), about.y(2 * Math.PI * smooth((p - .25) / .75))), about.z(e.turn)), l = sun ?? e.light
+    gl.bindBuffer(gl.ARRAY_BUFFER, e.mesh.buffer); gl.bindTexture(gl.TEXTURE_2D, e.mesh.shell)
+    for (const [k, at] of [[mesh.p, 0], [mesh.n, 12]]) { gl.enableVertexAttribArray(k); gl.vertexAttribPointer(k, 3, gl.FLOAT, false, 24, at) }
+    gl.uniformMatrix3fv(mesh.turn, false, [0, 1, 2].flatMap(j => [0, 1, 2].map(k => turn[k][j])))
+    gl.uniform3f(mesh.at, ...from.map((v, k) => v + (to[k] - v) * move)); gl.uniform2f(mesh.size, W, H)
+    gl.uniform1f(mesh.com, e.com - .5); gl.uniform3f(mesh.light, ...l); gl.uniform1f(mesh.ambient, e.ambient); gl.uniform1f(mesh.dot, smooth(p * 3 - 2))
+    gl.drawArrays(gl.TRIANGLES, 0, e.mesh.count)
+  })
+  const l = sun ?? r.solids[order[0]].light, reach = Math.min(W, H) * .4
+  $("sun").style.left = `${W / 2 + l[0] * reach}px`; $("sun").style.top = `${H * .45 + l[1] * reach}px`
+  $("sun").style.opacity = .35 + .65 * Math.min(1, Math.hypot(l[0], l[1]) / .7)  // see-through when it is in front of the egg
+}
+
+const drag = (el, move, up) => el.addEventListener("pointerdown", e => {
+  el.setPointerCapture(e.pointerId); el.onpointermove = move
+  el.onpointerup = el.onpointercancel = () => { el.onpointermove = null; up?.() }
+})
+const roll = (dx, dy) => { turned = times(times(about.y(dx), about.x(-dy)), turned ?? about.y(0)) }
+drag($("solid"), e => { if (t < TOTAL) return; spin = [e.movementX / 130, e.movementY / 130]; roll(...spin); draw() }, function glide() {
+  spin = spin.map(v => v * .95)
+  if (still || t < TOTAL || Math.hypot(...spin) < .002) return
+  roll(...spin); draw(); requestAnimationFrame(glide)
+})
+function shine(x, y) { const d = Math.max(1, Math.hypot(x, y)); x /= d; y /= d; sun = [x, y, Math.sqrt(Math.max(0, 1 - x * x - y * y))]; draw() }
+drag($("sun"), e => { const b = $("stage").getBoundingClientRect(), reach = Math.min(b.width, b.height) * .4
+  shine((e.clientX - b.left - b.width / 2) / reach, (e.clientY - b.top - b.height * .45) / reach) })
+$("sun").onkeydown = e => {
+  const step = {ArrowLeft: [-.1, 0], ArrowRight: [.1, 0], ArrowUp: [0, -.1], ArrowDown: [0, .1]}[e.key]
+  if (step) { e.preventDefault(); const l = sun ?? r.solids[0].light; shine(l[0] + step[0], l[1] + step[1]) }
+}
+
+function pause() { playing = false; $("play").textContent = t < TOTAL ? "Play" : "Replay" }
+function play(from, to) {
+  t = still ? to : from; stop = to; turned = sun = null; spin = [0, 0]
+  if (still) { draw(); return pause() }
+  $("play").textContent = "Pause"; last = performance.now()
+  if (!playing) { playing = true; requestAnimationFrame(frame) }
+}
+$("play").onclick = () => playing ? pause() : play(t < TOTAL ? t : 0, TOTAL)
+
+// ---------------------------------------------------------------- results
+async function show(d) {
+  if (!d.picture) {
+    d.picture = new Image(); d.picture.src = d.image
+    await d.picture.decode()
+    for (const e of d.solids) { e.picture = new Image(); e.picture.src = e.shell; await e.picture.decode() }
+    prepare(d)
+  }
+  r = d
+  $("blur").style.backgroundImage = `url(${d.image})`
+  const n = d.prob.length, sure = d.prob.map(p => `${Math.min(99, Math.round(p * 100))}%`).join(" and ")
+  const title = !n ? d.sam ? "Missed the egg" : "No egg here" : Math.max(...d.prob) < .5 ? "Not sure about this one" : `${plural(n, "egg")} found`
+  const lines = !n && d.sam ? [d.refused_an_egg ? "It outlined an egg, but the last check wrongly refused it." : "It picked the wrong spot, and the last check refused that.", "SAM was given a box around the egg. This method searches the whole photo."] : !n ? ["The best shape it found does not look like an egg, so it is refused."] : d.sam ?
+    [`${sure} sure, ${d.seconds} s`, `The yolk shows the overlap with SAM 2.1 (IoU).`] :
+    [`${d.seconds} s. The yolk shows how sure it is.`, "Smooth, pale, round things such as a golf ball can still fool it."]
+  $("answer").innerHTML = `<strong>${title}</strong>` + lines.map(l => `<p>${l}</p>`).join("")
+  $("compare").hidden = !d.sam
+  const counts = [plural(d.outlines.length, "outline"), plural(d.ellipses.length, "ellipse"), `${d.chosen.length} kept`,
+    d.chosen.some((k, i) => k !== d.grown[i]) ? "made larger" : "not needed", d.chosen.length > n ? `${d.chosen.length - n} refused` : n ? "passed" : "nothing to check",
+    !n ? "nothing to lift" : d.solids.length === 1 ? `width ${Math.round(d.solids[0].slim * 100)}%` : plural(d.solids.length, "solid egg")]
+  document.querySelectorAll(".step span").forEach((s, i) => s.textContent = counts[i])
+  $("says").hidden = $("play").hidden = false
+  play(0, TOTAL)
+}
+
+function fly(from, picture) {  // the egg leaves the carton and rocks on the stage until the answer is there
+  document.getElementById("flyer")?.remove()
+  const a = from.getBoundingClientRect(), b = $("stage").getBoundingClientRect(), egg = document.createElement(picture ? "img" : "div")
+  egg.id = "flyer"; if (picture) { egg.src = picture; egg.alt = "" }
+  Object.assign(egg.style, {width: "120px", height: "152px", left: `${b.left + b.width / 2 - 60}px`, top: `${b.top + b.height / 2 - 76}px`})
+  document.body.append(egg)
+  if (still) return {egg, landed: Promise.resolve()}
+  const start = `translate(${a.left + a.width / 2 - b.left - b.width / 2}px, ${a.top + a.height / 2 - b.top - b.height / 2}px) scale(.3)`
+  const landed = egg.animate([{transform: start}, {transform: "none"}], {duration: 550, easing: "cubic-bezier(.3, 1.25, .5, 1)"}).finished
+  landed.then(() => egg.animate([{transform: "rotate(0)"}, {transform: "rotate(-13deg)"}, {transform: "rotate(0)"}, {transform: "rotate(13deg)"}, {transform: "rotate(0)"}],
+    {duration: 900, iterations: Infinity}), () => {})
+  return {egg, landed: landed.catch(() => {})}
+}
+
+async function load(url, options, from, well) {
+  const mine = ++request
+  pause(); $("stage").classList.add("busy")
+  if (well) press(well)
+  $("answer").innerHTML = "<strong>Looking for eggs…</strong>"
+  $("compare").hidden = true; $("score").textContent = ""; $("yolk").setAttribute("d", "")
+  const {egg, landed} = fly(from, well?.querySelector("img")?.src)
+  let d
+  try { d = await (await fetch(url, options)).json() }
+  catch { d = {error: "The demo server is not answering. Start it again with python src/demo.py."} }
+  await landed
+  if (mine !== request) return
+  egg.remove(); $("stage").classList.remove("busy")
+  if (d.error) {
+    r = null; ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, $("view").width, $("view").height)
+    $("blur").style.backgroundImage = ""; $("says").hidden = $("play").hidden = true; press(null)
+    document.querySelectorAll(".step").forEach(b => { b.style.setProperty("--p", 0); b.setAttribute("aria-pressed", false); b.querySelector("span").textContent = "" })
+    $("answer").innerHTML = `<strong>That didn't work</strong><p>${d.error}</p>`
+    return
+  }
+  if (!well) press(keep(d))
+  show(d)
+}
+
+const press = well => document.querySelectorAll(".well").forEach(w => w.setAttribute("aria-pressed", w === well))
+
+function tab(n) {
+  $("wells").hidden = n === 1; $("other").hidden = n === 0
+  $("tab0").setAttribute("aria-pressed", n === 0); $("tab1").setAttribute("aria-pressed", n === 1)
+  $("note").textContent = ["Kept for testing, failures included. The empty spots are yours.", "Nests, cartons and bowls from Open Images. Much harder: it often misses eggs here."][n]
+}
+$("tab0").onclick = () => tab(0); $("tab1").onclick = () => tab(1); tab(0)
+
+function keep(d) {  // put an uploaded photo in one of the two empty wells
+  tab(0)
+  const well = document.querySelectorAll(".mine")[own++ % 2]
+  well.innerHTML = `<img src="${d.image}" alt="">`
+  well.setAttribute("aria-label", "Your photo")
+  well.onclick = () => { request++; $("flyer")?.remove(); $("stage").classList.remove("busy"); press(well); show(d) }
+  return well
+}
+
+// ---------------------------------------------------------------- controls
+const upload = file => file && load("/analyse", {method: "POST", body: file}, $("add"))
+$("add").onclick = () => $("file").click()
+$("file").onchange = e => { upload(e.target.files[0]); e.target.value = "" }
+$("sam").onchange = draw
+addEventListener("resize", draw)
+addEventListener("dragover", e => { e.preventDefault(); $("stage").classList.add("drop") })
+addEventListener("dragleave", e => { if (!e.relatedTarget) $("stage").classList.remove("drop") })
+addEventListener("drop", e => { e.preventDefault(); $("stage").classList.remove("drop"); upload(e.dataTransfer.files[0]) })
+$("steps").innerHTML = STEPS.map(([name, , strong, soft]) =>
+  `<button class="step" aria-pressed="false" style="--strong:${strong};--soft:${soft}"><b>${name}</b><span>&nbsp;</span></button>`).join("")
+document.querySelectorAll(".step").forEach((b, i) => b.onclick = () => r && play(ENDS[i] - STEPS[i][1], ENDS[i]))
+
+fetch("/photos").then(x => x.json()).then(photos => {
+  const well = (p, i) => `<button class="well" aria-label="Test photo ${p}" aria-pressed="false" style="--i:${i}"><img src="/thumb/${p}" loading="lazy" alt=""></button>`
+  $("other").innerHTML = photos.blind.map(well).join("")
+  $("wells").innerHTML = photos.eval.map(well).join("") +
+    [22, 23].map(i => `<button class="well mine" aria-label="Add your own photo" aria-pressed="false" style="--i:${i}"><span>+</span></button>`).join("")
+  $("wells").classList.add("fresh"); setTimeout(() => $("wells").classList.remove("fresh"), 1200)
+  const wells = document.querySelectorAll(".well")
+  const all = [...photos.eval, null, null, ...photos.blind]
+  all.forEach((p, i) => { if (p) wells[i].onclick = () => load(`/analyse/${p}`, {}, wells[i], wells[i]) })
+  document.querySelectorAll(".mine").forEach(w => w.onclick = () => $("file").click())
+  wells[all.indexOf("160")].click()
+})
+</script>
+</body>
+</html>

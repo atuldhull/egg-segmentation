@@ -559,7 +559,7 @@ frame,egg,state,x,y
 503,2,visible,313.2,440.2
 504,1,partly hidden,164.0,320.8
 504,2,visible,313.3,438.7
-505,1,partly hidden,178.4,290.4
+505,1,partly hidden,178.5,290.4
 505,2,visible,313.2,440.1
 506,1,partly hidden,208.7,256.8
 506,2,visible,314.0,440.8
@@ -571,7 +571,7 @@ frame,egg,state,x,y
 509,2,visible,313.0,440.1
 510,1,partly hidden,412.2,169.7
 510,2,visible,313.5,439.8
-511,1,partly hidden,466.2,169.1
+511,1,partly hidden,466.3,169.3
 511,2,visible,313.5,439.2
 512,1,partly hidden,521.3,170.6
 512,2,visible,313.9,438.3
@@ -649,7 +649,7 @@ frame,egg,state,x,y
 548,2,visible,312.6,438.2
 549,1,partly hidden,798.9,506.1
 549,2,visible,313.2,438.7
-550,1,partly hidden,799.7,507.0
+550,1,partly hidden,800.0,506.9
 550,2,visible,313.1,438.2
 551,1,partly hidden,799.2,508.5
 551,2,visible,313.1,438.2
@@ -985,7 +985,7 @@ frame,egg,state,x,y
 716,2,visible,314.4,440.3
 717,1,partly hidden,196.2,379.2
 717,2,visible,313.9,440.0
-718,1,partly hidden,197.8,379.2
+718,1,partly hidden,197.7,379.2
 718,2,visible,312.2,440.1
 719,1,partly hidden,199.2,380.3
 719,2,visible,312.2,440.1
@@ -1006,27 +1006,27 @@ frame,egg,state,x,y
 727,1,hidden,,
 727,2,visible,311.5,439.0
 728,1,hidden,,
-728,2,visible,330.0,443.7
+728,2,partly hidden,334.8,444.0
 729,1,hidden,,
-729,2,partly hidden,343.6,445.3
+729,2,partly hidden,343.5,445.4
 730,1,partly hidden,77.6,390.2
-730,2,partly hidden,351.7,447.0
+730,2,partly hidden,351.8,447.0
 731,1,partly hidden,86.5,393.3
-731,2,partly hidden,358.7,448.3
+731,2,partly hidden,358.5,447.5
 732,1,partly hidden,92.4,396.7
-732,2,partly hidden,363.1,448.4
+732,2,partly hidden,363.2,448.5
 733,1,partly hidden,93.1,396.2
-733,2,partly hidden,367.8,448.7
-734,1,partly hidden,92.6,396.7
+733,2,partly hidden,367.9,448.5
+734,1,partly hidden,92.6,396.9
 734,2,partly hidden,371.6,450.3
 735,1,partly hidden,92.8,396.6
-735,2,partly hidden,372.6,451.1
+735,2,partly hidden,372.7,451.1
 736,1,partly hidden,94.8,396.8
 736,2,partly hidden,374.4,451.0
 737,1,partly hidden,96.8,397.3
-737,2,partly hidden,376.3,449.8
+737,2,partly hidden,376.6,451.2
 738,1,partly hidden,98.8,398.0
-738,2,partly hidden,379.2,449.9
+738,2,partly hidden,379.4,449.9
 739,1,partly hidden,99.7,396.6
 739,2,partly hidden,380.0,451.9
 740,1,partly hidden,100.3,395.8
@@ -1034,51 +1034,51 @@ frame,egg,state,x,y
 741,1,partly hidden,103.1,395.3
 741,2,partly hidden,380.0,453.9
 742,1,partly hidden,110.4,392.6
-742,2,partly hidden,379.4,449.8
+742,2,partly hidden,379.7,449.7
 743,1,partly hidden,125.1,390.1
-743,2,partly hidden,384.8,440.1
+743,2,partly hidden,384.8,439.8
 744,1,partly hidden,82.0,421.4
-744,2,partly hidden,395.1,426.4
+744,2,partly hidden,395.3,426.5
 745,1,partly hidden,110.8,418.1
-745,2,partly hidden,407.4,412.9
+745,2,partly hidden,407.5,413.0
 746,1,partly hidden,123.9,405.0
 746,2,partly hidden,417.7,397.2
 747,1,partly hidden,129.3,400.4
-747,2,partly hidden,428.4,377.4
+747,2,partly hidden,428.2,377.3
 748,1,partly hidden,127.0,398.6
-748,2,partly hidden,439.2,355.6
+748,2,partly hidden,439.0,355.4
 749,1,visible,140.5,389.3
-749,2,partly hidden,451.7,331.0
+749,2,partly hidden,451.8,331.1
 750,1,visible,142.6,387.4
-750,2,partly hidden,464.4,306.2
+750,2,partly hidden,464.5,306.2
 751,1,visible,144.0,387.6
-751,2,partly hidden,478.6,285.9
+751,2,partly hidden,478.4,286.0
 752,1,visible,142.7,387.1
 752,2,partly hidden,494.2,267.5
 753,1,visible,144.3,388.6
-753,2,partly hidden,510.8,249.0
+753,2,partly hidden,510.7,249.5
 754,1,visible,144.3,388.0
 754,2,partly hidden,526.7,240.5
 755,1,visible,145.3,387.8
 755,2,partly hidden,545.0,230.4
 756,1,visible,145.6,388.6
-756,2,partly hidden,564.2,226.4
+756,2,partly hidden,564.6,225.5
 757,1,visible,144.8,388.9
 757,2,partly hidden,582.9,225.2
 758,1,visible,143.3,388.9
-758,2,partly hidden,603.7,225.4
+758,2,partly hidden,603.5,225.5
 759,1,visible,142.3,388.9
-759,2,partly hidden,627.9,226.6
+759,2,partly hidden,628.0,226.7
 760,1,visible,143.5,389.1
-760,2,partly hidden,653.2,227.9
+760,2,partly hidden,653.1,228.0
 761,1,visible,144.4,389.9
 761,2,partly hidden,676.2,233.5
 762,1,visible,144.8,389.9
-762,2,partly hidden,700.3,242.7
+762,2,partly hidden,700.3,242.6
 763,1,visible,143.8,390.4
 763,2,partly hidden,727.2,256.3
 764,1,visible,142.1,390.4
-764,2,partly hidden,749.9,275.9
+764,2,partly hidden,724.0,294.0
 765,1,visible,141.6,390.1
 765,2,partly hidden,771.2,299.6
 766,1,visible,141.3,390.1
@@ -1096,7 +1096,7 @@ frame,egg,state,x,y
 772,1,visible,144.9,389.0
 772,2,hidden,,
 773,1,visible,144.4,389.3
-773,2,partly hidden,699.4,470.8
+773,2,partly hidden,699.6,470.5
 774,1,visible,144.9,388.4
 774,2,partly hidden,704.1,480.2
 775,1,visible,145.2,388.4
@@ -1104,7 +1104,7 @@ frame,egg,state,x,y
 776,1,visible,144.5,388.2
 776,2,partly hidden,706.5,493.4
 777,1,visible,144.9,389.2
-777,2,partly hidden,706.8,499.2
+777,2,partly hidden,708.8,503.8
 778,1,visible,145.2,389.1
 778,2,partly hidden,708.9,508.3
 779,1,visible,145.2,389.1
@@ -1112,7 +1112,7 @@ frame,egg,state,x,y
 780,1,visible,145.0,388.4
 780,2,partly hidden,710.7,518.5
 781,1,visible,145.0,388.4
-781,2,partly hidden,711.0,521.4
+781,2,partly hidden,711.2,521.2
 782,1,visible,144.9,388.4
 782,2,partly hidden,710.6,521.9
 783,1,visible,144.9,388.4
@@ -1120,55 +1120,55 @@ frame,egg,state,x,y
 784,1,visible,144.9,388.4
 784,2,partly hidden,710.8,526.9
 785,1,visible,144.9,388.4
-785,2,partly hidden,711.0,529.1
+785,2,partly hidden,711.0,528.7
 786,1,visible,145.0,389.5
 786,2,partly hidden,711.3,528.8
 787,1,visible,145.2,388.7
-787,2,partly hidden,711.0,529.1
+787,2,partly hidden,711.3,528.7
 788,1,visible,145.2,388.7
 788,2,partly hidden,711.3,529.1
 789,1,visible,144.9,389.1
-789,2,partly hidden,710.9,529.4
+789,2,partly hidden,711.1,529.4
 790,1,visible,144.9,388.4
-790,2,partly hidden,712.0,529.1
+790,2,partly hidden,712.3,529.3
 791,1,visible,144.9,388.4
 791,2,partly hidden,714.1,532.6
 792,1,visible,144.9,388.8
-792,2,partly hidden,712.0,530.5
+792,2,partly hidden,712.3,530.4
 793,1,visible,144.9,388.8
-793,2,partly hidden,711.9,532.9
+793,2,hidden,,
 794,1,visible,144.9,388.6
 794,2,hidden,,
 795,1,visible,144.9,388.6
 795,2,partly hidden,706.5,528.1
 796,1,visible,144.9,388.6
-796,2,partly hidden,706.5,528.4
+796,2,partly hidden,745.5,540.0
 797,1,visible,144.9,388.6
 797,2,partly hidden,749.6,542.8
 798,1,visible,144.9,388.6
-798,2,partly hidden,751.2,541.2
+798,2,partly hidden,751.6,541.2
 799,1,visible,144.9,388.6
 799,2,partly hidden,754.2,540.5
 800,1,visible,145.2,388.7
-800,2,partly hidden,753.1,539.7
+800,2,partly hidden,753.2,539.4
 801,1,visible,144.9,388.6
-801,2,partly hidden,759.6,538.7
+801,2,partly hidden,758.9,538.4
 802,1,visible,144.9,388.6
-802,2,partly hidden,752.5,541.9
+802,2,partly hidden,752.7,541.7
 803,1,visible,145.2,388.7
-803,2,partly hidden,754.7,543.3
+803,2,partly hidden,754.9,543.1
 804,1,visible,145.2,388.7
-804,2,partly hidden,755.3,544.7
+804,2,partly hidden,756.2,544.4
 805,1,visible,145.2,388.7
-805,2,partly hidden,754.0,543.8
+805,2,partly hidden,754.4,543.6
 806,1,visible,145.2,388.7
 806,2,partly hidden,753.4,544.2
 807,1,visible,145.2,388.7
 807,2,partly hidden,751.8,543.7
 808,1,visible,145.2,388.7
-808,2,partly hidden,743.4,541.9
+808,2,partly hidden,743.6,542.9
 809,1,visible,145.2,388.7
-809,2,partly hidden,764.1,536.2
+809,2,partly hidden,764.2,536.1
 810,1,visible,145.0,388.8
 810,2,visible,764.5,500.1
 811,1,visible,144.6,387.5
@@ -1545,15 +1545,15 @@ frame,egg,state,x,y
 996,2,visible,822.2,536.5
 997,1,partly hidden,145.6,386.6
 997,2,partly hidden,838.5,540.7
-998,1,partly hidden,145.6,386.6
+998,1,visible,145.3,388.3
 998,2,partly hidden,858.6,555.0
-999,1,partly hidden,145.6,386.6
+999,1,partly hidden,145.5,386.5
 999,2,hidden,,
 1000,1,visible,144.9,388.6
 1000,2,hidden,,
 1001,1,visible,142.8,389.7
 1001,2,hidden,,
-1002,1,visible,124.7,389.3
+1002,1,partly hidden,120.5,386.0
 1002,2,hidden,,
 1003,1,hidden,,
 1003,2,hidden,,

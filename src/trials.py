@@ -25,6 +25,10 @@ CACHE = ROOT / "results/cache"
 cv2.setNumThreads(1)
 
 
+EARLY = dict(size_range=0.55, light_range=25, colour_range=9)  # when to accept a second egg, used up to T17
+EARLY_WEIGHTS = ROOT / "data/early/choose_weights.json"       # weights of T7 to T17
+
+
 def read(photo):
     return (cv2.imread(str(ROOT / f"data/images/{photo:03d}.jpg")),
             cv2.imread(str(ROOT / f"data/sam_masks/{photo:03d}.png"), 0))
@@ -180,7 +184,7 @@ def learned(recs, scenes, use, kind="logistic", end="ellipse"):
         for p, r in recs.items():
             if scenes[p] != s:
                 continue
-            ks = eg.choose(r["lab"], r["ell"], eg.egg_probability(r["cues"], w))
+            ks = eg.choose(r["lab"], r["ell"], eg.egg_probability(r["cues"], w), **EARLY)
             ms = [eg.ellipse_mask(r["ell"][k], r["lab"].shape) for k in ks]
             if end == "snap":
                 ms = [poly(snap(r["lab"], r["ell"][k]), r["lab"].shape) for k in ks]
@@ -247,7 +251,7 @@ def main():
             w.writerows([{k: round(v, 4) if isinstance(v, float) else v for k, v in r.items()} for r in data])
     w = fit_weights(list(recs.values()), few)
     n = len(eg.CUES)
-    eg.WEIGHTS.write_text(json.dumps(dict(cues=eg.CUES, mean=w["mean"][:n], std=w["std"][:n], coef=w["coef"][:n], bias=w["bias"]), indent=1))
+    EARLY_WEIGHTS.write_text(json.dumps(dict(cues=eg.CUES, mean=w["mean"][:n], std=w["std"][:n], coef=w["coef"][:n], bias=w["bias"]), indent=1))
 
 
 if __name__ == "__main__":

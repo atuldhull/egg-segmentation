@@ -7,7 +7,7 @@ always leave-one-scene-out (a photo and its copies stay together).
 T15  the chooser itself is trained with the shadowed copies
 T16  grow step (nine measurements, logistic regression) trained on real photos only
 T17  grow step trained with the shadowed copies
-Writes results/trials_grow.csv and data/grow_weights.json.
+Writes results/trials_grow.csv and data/early/grow_weights.json.
 """
 import csv
 import json
@@ -60,8 +60,8 @@ def candidates(job):
 
 def pick(r, w):
     prob = eg.egg_probability(r["cues"], w)
-    keep = eg.choose(r["lab"], r["ell"], prob)
-    return keep, eg.grow_options(r["lab"], r["ell"], r["cues"], prob, keep)
+    keep = eg.choose(r["lab"], r["ell"], prob, **trials.EARLY)
+    return keep, eg.grow_options(r["lab"], r["ell"], r["cues"], prob, keep, light=False)
 
 
 def fit_grow(recs, picks):
@@ -129,9 +129,9 @@ def main():
         w = csv.DictWriter(f, rows[0].keys())
         w.writeheader()
         w.writerows(rows)
-    w = json.loads(eg.WEIGHTS.read_text())
+    w = json.loads(trials.EARLY_WEIGHTS.read_text())
     w = {k: v + [0 if k != "std" else 1] * 6 if isinstance(v, list) else v for k, v in w.items()}
-    eg.GROW_WEIGHTS.write_text(json.dumps(fit_grow(RECS, [pick(r, w) for r in RECS]), indent=1))
+    trials.EARLY_WEIGHTS.with_name("grow_weights.json").write_text(json.dumps(fit_grow(RECS, [pick(r, w) for r in RECS]), indent=1))
 
 
 if __name__ == "__main__":

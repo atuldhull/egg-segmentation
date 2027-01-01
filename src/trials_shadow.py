@@ -46,7 +46,7 @@ def pair(r, prob, k, j, texture, edge):
 def prepare(r, w, true):
     lab, m = r["lab"], r["masks"]
     r["prob"] = prob = eg.egg_probability(r["cues"], w)
-    r["chosen"] = eg.choose(lab, r["ell"], prob)
+    r["chosen"] = eg.choose(lab, r["ell"], prob, **trials.EARLY)
     texture = np.hypot(cv2.Sobel(lab[..., 0], cv2.CV_32F, 1, 0), cv2.Sobel(lab[..., 0], cv2.CV_32F, 0, 1)) / 8
     edge = eg.soft_edge(eg.edge_along(lab, r["ell"]))
     edge[eg.outside(lab, *eg.ellipse_points(r["ell"]))] = 0.15
